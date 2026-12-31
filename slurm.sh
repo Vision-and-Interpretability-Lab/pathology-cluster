@@ -1,5 +1,8 @@
 #!/bin/bash
 # Everything goes through this script. Run it on the login node; it asks Slurm for the GPUs. You never call sbatch or srun yourself.
+#   bash slurm.sh go GPUs NAME...     EVERYTHING quietly in the background: install, test, start, and a live page on Hugging Face.
+#                                     Safe to repeat: never cancels or resubmits a job. E.g.: bash slurm.sh go 8 all
+#   bash slurm.sh page                keep the live page up to date (go does this by itself)
 #   bash slurm.sh setup               download and install (login machine, needs internet, safe to repeat)
 #   bash slurm.sh gpu                 can a job use a GPU? (seconds)
 #   bash slurm.sh test                job: real training steps on one GPU, prints memory and hours
@@ -34,7 +37,7 @@ ready() {
   [ -f bundle/checked.json ] && [ -f tasks/kidney_grade.csv ] || { echo "Downloads are incomplete. Run: bash slurm.sh setup"; exit 1; }
 }
 hf_setup() {  # once. Uploads only ever use this folder's own key, never a login saved on the machine
-  [ -f .hf_token ] || { echo "No key in this folder yet. Save it first (README, step 4)."; return 1; }
+  [ -f .hf_token ] || { echo "No key in this folder yet. Save it first (README, Trained weights)."; return 1; }
   . ./env.sh
   [ -f runs/.hf/config.json ] && [ -z "$HF_REPO" ] || "$PY" hf_upload.py setup
 }
@@ -43,6 +46,10 @@ uploads() {  # the jobs upload by themselves; this steps in from the login node 
   nohup bash -c 'while [ -n "$(squeue -h -u "$USER" -n "$NAME")" ]; do "$PY" hf_upload.py backup; sleep 60; done; "$PY" hf_upload.py all' >> runs/hf.log 2>&1 < /dev/null &
 }
 case "${1:-}" in
+  go)    export NAME PART TIME; exec bash go.sh "${@:2}" ;;
+  page)  [ -f runs/page_repo.json ] || { echo "No page yet. Start with: bash slurm.sh go 8 all"; exit 1; }
+         export NAME PART; nohup setsid python3 page.py loop >> runs/page.log 2>&1 < /dev/null &
+         [ "${2:-}" = quiet ] || echo "The page is being kept up to date. Log: runs/page.log" ;;
   setup) exec bash setup.sh ;;
   gpu)   exec srun -p "$PART" $SLURM_ARGS -J $NAME-gpu --gres=gpu:1 --cpus-per-task=2 --mem=8G --time=00:05:00 python3 gpu_test.py ;;
   test)
@@ -76,5 +83,5 @@ case "${1:-}" in
     [ "${2:-}" = auto ] || exec "$PY" hf_upload.py all
     uploads; echo "Uploading in the background until the training jobs end. Log: runs/hf.log" ;;
   pack)   F="results_$(date +%Y%m%d_%H%M).tar.gz"; tar -czf "$F" --exclude='*.pt' --exclude='*.npy' --exclude='*.part' --exclude=lock --exclude=.hf runs && ls -lh "$F" ;;
-  *) sed -n '2,19p' "$0" ;;
+  *) sed -n '2,22p' "$0" ;;
 esac

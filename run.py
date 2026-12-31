@@ -121,6 +121,20 @@ def uploader(mode="due"):
         time.sleep(60)
 
 
+def page():
+    """If the login machine stops updating the live page, this machine steps in. Clocks aren't compared: only whether the last update changed."""
+    last = None
+    while os.path.exists(f"{RUNS}/page_repo.json"):
+        time.sleep(900)
+        try:
+            now = open(f"{RUNS}/page_state.json").read()
+        except OSError:
+            now = None
+        if now == last:
+            subprocess.run([sys.executable, f"{ROOT}/page.py", "once"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+        last = now
+
+
 def worker(gpu, name, gib, names, fails):
     while True:
         t = take(names)
@@ -209,6 +223,7 @@ if __name__ == "__main__":
     say(f"{', '.join(names)}, {len(g)} GPU(s): " + ", ".join(f"{i} = {n}, {m:.0f} GiB" for i, n, m in g))
     threading.Thread(target=heartbeat, daemon=True).start()
     threading.Thread(target=uploader, daemon=True).start()
+    threading.Thread(target=page, daemon=True).start()
     th = [threading.Thread(target=worker, args=(*x, names, fails)) for fails in [{}] for x in g]
     [t.start() for t in th]
     [t.join() for t in th]

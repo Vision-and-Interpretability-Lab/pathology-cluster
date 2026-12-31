@@ -20,48 +20,50 @@ This repo holds code only. Tiles, labels, weights, results and keys never go int
 
 `all` starts all 42. A `heads` run waits for its `read` run. A tuned or scratch run is one of five folds, so each gets its own graphics card. `bash slurm.sh compare` averages the folds and puts every finished arm in one table, on the same validation patients.
 
-## First time
+## One command
 
-**1. Get the code and check the space.** Everything takes about 45 GB: 8 for the packages, about 20 for the slides, 12 for the three models and the rest for results. Have 70 GB free.
+On the login machine:
 
 ```bash
-cd ~ && git clone https://github.com/Vision-and-Interpretability-Lab/pathology-cluster.git && cd pathology-cluster
-df -h . ; quota -s
+cd ~ && { [ -d pathology-cluster ] || git clone -q https://github.com/Vision-and-Interpretability-Lab/pathology-cluster.git; } && cd pathology-cluster && git pull -q && bash slurm.sh go 8 all
 ```
 
-**2. Install and download.**
+It checks for 70 GB of free space, asks for two Hugging Face keys, prints one link and does the rest in the background: install, download, a test on one graphics card, and then all runs on 8. The runs start only if the test passes. You can close the window. Run the same line again at any time: it never cancels or resubmits a job, and skips what is done.
+
+**Before you start,** make a private model repo called `pathology-runs` at https://huggingface.co/new, in the account that holds the tiles. Then make two fine-grained keys at https://huggingface.co/settings/tokens:
+
+| Key | May do | Kept? |
+| --- | --- | --- |
+| Status page | Write to `pathology-runs`, nothing else | In this folder, readable by this account only. Delete it on Hugging Face when the runs are over |
+| Download | Read `pathology-slide-tiles` and public gated repos, nothing else | Never written to disk. Delete it when the download is done |
+
+**The page** is updated about every 3 minutes, from the first minute, so also while the job waits:
+
+- our job, Slurm's reason, the expected start if Slurm gives one, and how many jobs and GPUs are ahead
+- machines up, in maintenance and down, GPUs busy and free, and the whole queue without names
+- each run's progress and validation scores, and what the test printed
+
+Slurm's history is kept in `cluster_status.jsonl`. Trained weights stay on the cluster. If the page's time is more than 15 minutes old, run `bash slurm.sh page`.
+
+## Step by step instead
 
 ```bash
-bash slurm.sh setup
-```
-
-It asks for a **read-only** Hugging Face key, because the tiles are in a private set and two of the models need accepted terms. Make a fine-grained key at https://huggingface.co/settings/tokens, in the account that holds the tiles. Let it read `pathology-slide-tiles` and gated models, and nothing else. It stays hidden and is not saved. Delete the key on Hugging Face when setup is done.
-
-**3. Try one graphics card.**
-
-```bash
+bash slurm.sh setup                 # install and download, asks for the download key
 bash slurm.sh gpu
 bash slurm.sh test                  # real steps at full size. Prints the memory and the hours for each group
 bash slurm.sh log                   # wait for TEST PASSED
+bash slurm.sh start 8 all           # a smaller number works too and usually starts sooner
+bash slurm.sh watch
 ```
 
-**4. Uploads, if they are wanted.** Results go to `Vail-Holos/pathology-runs`, which is created as private. Save a key that can write to that repo:
+**Trained weights** can go to `Vail-Holos/pathology-runs`, which is created as private. Save a key that can write to that repo, then turn it on:
 
 ```bash
 umask 077; read -rsp "Hugging Face key: " K; printf %s "$K" > .hf_token; unset K; echo saved
 bash slurm.sh upload
 ```
 
-Without this file nothing is uploaded. A login saved on the machine is never used.
-
-**5. Start.** Always name the runs. Nothing starts by default.
-
-```bash
-bash slurm.sh start 8 all           # 8 graphics cards on one machine. A smaller number works too and usually starts sooner
-bash slurm.sh watch
-```
-
-Later: `git pull && bash slurm.sh setup`, then `start`. Finished runs are skipped.
+Without this file no weights are uploaded. A login saved on the machine is never used.
 
 ## Good to know
 

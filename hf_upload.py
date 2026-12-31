@@ -86,7 +86,7 @@ def main(mode):
     from huggingface_hub import HfApi
     key = os.environ.get("HF_TOKEN")
     if not key or not os.path.exists(f"{ROOT}/.hf_token"):
-        sys.exit("No .hf_token in this folder, so nothing is uploaded. README, step 4, says how to save the key.")
+        sys.exit("No .hf_token in this folder, so nothing is uploaded. README says how to save the key.")
     os.makedirs(HF, exist_ok=True)
     api = HfApi(token=key)
     if mode == "setup":
