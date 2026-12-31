@@ -17,8 +17,10 @@ This repo holds code only. Tiles, labels, weights, results and keys never go int
 | `tuned` | 5 | Does tuning H-optimus-0 on SORCE kidney slides beat the unchanged model? |
 | `scratch` | 5 | How much does a ready-made model help at all? An ordinary network from a random start |
 | `tuned-tcga`, `scratch-tcga` | 5 each | The same two questions with TCGA patients added |
+| `outline` | 18 | Breast tissue and cells, prostate glands, tumour and growth patterns, and nuclei, each with H-optimus-0 unchanged, tuned, and an ordinary network |
+| `small` | 7 | Tumour map for kidney, lung and glioma, type of a dividing cell, and a draft HER2 score |
 
-`all` starts all 42. A `heads` run waits for its `read` run. A tuned or scratch run is one of five folds, so each gets its own graphics card. `bash slurm.sh compare` averages the folds and puts every finished arm in one table, on the same validation patients.
+`all` starts all 67. The first 42 start as soon as the test passes. The `outline` and `small` runs join the queue by themselves once their pictures are downloaded and prepared. A `heads` run waits for its `read` run. A tuned or scratch run is one of five folds, so each gets its own graphics card. `bash slurm.sh compare` averages the folds and puts every finished arm in one table, on the same validation patients.
 
 ## One command
 
@@ -28,14 +30,14 @@ On the login machine:
 cd ~ && { [ -d pathology-cluster ] || git clone -q https://github.com/Vision-and-Interpretability-Lab/pathology-cluster.git; } && cd pathology-cluster && git pull -q && bash slurm.sh go 8 all
 ```
 
-It checks for 70 GB of free space, asks for two Hugging Face keys, prints one link and does the rest in the background: install, download, a test on one graphics card, and then all runs on 8. The runs start only if the test passes. You can close the window. Run the same line again at any time: it never cancels or resubmits a job, and skips what is done.
+It checks for 110 GB of free space, asks for two Hugging Face keys, prints one link and does the rest in the background: install, download, a test on one graphics card, and then all runs on 8. The runs start only if the test passes. You can close the window. Run the same line again at any time: it never cancels or resubmits a job, and skips what is done.
 
 **Before you start,** make a private model repo called `pathology-runs` at https://huggingface.co/new, in the account that holds the tiles. Then make two fine-grained keys at https://huggingface.co/settings/tokens:
 
 | Key | May do | Kept? |
 | --- | --- | --- |
-| Status page | Write to `pathology-runs`, nothing else | In this folder, readable by this account only. Delete it on Hugging Face when the runs are over |
-| Download | Read `pathology-slide-tiles` and public gated repos, nothing else | Never written to disk. Delete it when the download is done |
+| Status page | Write to `pathology-runs`, nothing else | In this folder. Anyone who can use this cluster account can read it. Delete it on Hugging Face when the runs are over |
+| Download | Read `pathology-slide-tiles`, `pathology-outlines`, `pathology-cells`, `pathology-her2` and public gated repos, nothing else | Never written to disk, but others on the same cluster account could read it while the download runs. Delete it when the download is done |
 
 **The page** is updated about every 3 minutes, from the first minute, so also while the job waits:
 
@@ -49,6 +51,7 @@ Slurm's history is kept in `cluster_status.jsonl`. Trained weights stay on the c
 
 ```bash
 bash slurm.sh setup                 # install and download, asks for the download key
+bash slurm.sh setup more            # pictures for the outline and small runs, asks for the same key
 bash slurm.sh gpu
 bash slurm.sh test                  # real steps at full size. Prints the memory and the hours for each group
 bash slurm.sh log                   # wait for TEST PASSED

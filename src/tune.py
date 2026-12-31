@@ -14,17 +14,12 @@ from sklearn.model_selection import StratifiedGroupKFold
 from concurrent.futures import ThreadPoolExecutor
 from embed import HOPT, IMAGENET
 from keep import Run, array, stage
+from lora import LoRA
 from train_heads import Head, scores, main_score, safe, DEV
 
 p = argparse.ArgumentParser(); p.add_argument("--task", required=True); p.add_argument("--arm", required=True, choices=["scratch", "tuned"]); p.add_argument("--fold", type=int, default=0, choices=range(5)); p.add_argument("--out", required=True, help="the run folder"); p.add_argument("--weights"); p.add_argument("--data", default="data/pathology-slide-tiles")
 p.add_argument("--keep", type=int, default=128, help="tiles of each slide held in memory"); p.add_argument("--slides", type=int, default=8, help="slides in a step"); p.add_argument("--tiles", type=int, default=16, help="tiles of each slide in a step"); p.add_argument("--epochs", type=int, default=0); p.add_argument("--stop_ep", type=int, default=0, help="stop after this epoch, to continue later")
 p.add_argument("--bench", type=int, default=0, help="only time this many steps"); p.add_argument("--tiny", action="store_true", help="a small stand-in model, to check the code")
-
-
-class LoRA(nn.Module):
-    def __init__(self, base, rank=16, drop=.1):
-        super().__init__(); self.base = base.requires_grad_(False); self.a = nn.Linear(base.in_features, rank, bias=False); self.b = nn.Linear(rank, base.out_features, bias=False); self.drop = nn.Dropout(drop); nn.init.zeros_(self.b.weight)
-    def forward(self, x): return self.base(x) + self.b(self.a(self.drop(x)))      # scale 16 / rank 16 = 1
 
 
 class Net(nn.Module):

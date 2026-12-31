@@ -67,10 +67,11 @@ def waiting_for(x):
 def total(x):
     """How many epochs, heads or parts a run has. None for reading tiles, whose log says it in slides."""
     f = x["flags"].split()
-    return {"tune.py": 60 if "scratch" in f else 20, "train_heads.py": 45}.get(x["script"])
+    return {"tune.py": 60 if "scratch" in f else 20, "outline.py": 40, "train_heads.py": 45, "tiles.py": 60, "crops.py": 5}.get(x["script"])
 
 
-UNIT = {"tune.py": "epoch", "train_heads.py": "head", "embed.py": "slides"}
+EPOCHS = ("tune.py", "outline.py", "tiles.py")
+UNIT = {"tune.py": "epoch", "outline.py": "epoch", "tiles.py": "epoch", "crops.py": "fold", "train_heads.py": "head", "embed.py": "slides"}
 
 
 def dur(s):
@@ -148,6 +149,11 @@ def scores(x, L):
             r = load(d + p + "/result.json")
             if r:
                 out.append((p, "%.3f" % r["inner_folds"][0], "%.3f" % r["validation"].get("auc", r["validation"].get("c_index", 0))))
+    elif x["script"] == "crops.py":
+        r = load(d + "result.json")
+        out.append(("", "%.3f" % r["balanced_accuracy"] if r else "", ""))
+    elif L:   # judged on the validation patients after every epoch
+        out.append(("", "", "%.3f so far" % max(l["best"] for l in L) if not load(d + "result.json") else "%.3f" % max(l["best"] for l in L)))
     return out
 
 
@@ -181,7 +187,7 @@ def frame(tick=0):
         n, last = (L[-1]["ep"] + 1 if L else 0), total(x)
         if last is None:   # reading: slides done of all
             n, last = (pr["it"], pr["ipe"]) if pr else (0, 0)
-        elif x["script"] == "tune.py" and pr and pr["ep"] >= n:
+        elif x["script"] in EPOCHS and pr and pr["ep"] >= n:
             n += pr["it"] / float(pr["ipe"])
         active.append("%-36s %s %s %d/%s %s   GPU %s" % (name, c("%-9s" % s, COLOR.get(s, 0)), bar(n / float(last or 1)), n, last or "?", unit, st.get("gpu", "-")))
         if s == "training":
@@ -191,7 +197,7 @@ def frame(tick=0):
             secs = sorted(l["sec"] for l in L[-5:])
             if not step:
                 line = "%s   %s so far" % (msg if at >= st["t"] else "starting", dur(now - seen))
-            elif x["script"] == "tune.py":
+            elif x["script"] in EPOCHS:
                 line = "epoch %d, step %d of %d" % (pr["ep"] + 1, pr["it"], pr["ipe"])
                 if secs:
                     line += "   %.0f s/epoch   at most %s left" % (secs[len(secs) // 2], dur((last - n) * secs[len(secs) // 2]))
@@ -207,14 +213,14 @@ def frame(tick=0):
             active.append(" " * 37 + c("saved; goes on by itself when Slurm gives the GPUs", 33))
         if s == "stopped":
             active.append(" " * 37 + c("saved; continue with: bash slurm.sh start 1 %s" % name, 33))
-        if L and x["script"] == "tune.py":
+        if L and x["script"] in EPOCHS:
             active.append(" " * 37 + "loss %.3f %s" % (L[-1]["loss"], spark([l["loss"] for l in L])))
         if s in ("failed", "retrying") and not need:
             active.append(" " * 37 + c("why: bash slurm.sh log %s" % name, 31))
     out += active + [""] * bool(active) + rest
     if idle:
         out.append(c("not started: " + ", ".join("%s (%d)" % g for g in idle.items()), 90))
-    out += ["", c("SCORES", 1) + "  AUC, or c-index for relapse: 0.5 is a coin flip, 1 is perfect. All arms together: bash slurm.sh compare",
+    out += ["", c("SCORES", 1) + "  AUC, or c-index for relapse: 0.5 is a coin flip, 1 is perfect. Outline runs: Dice, 0 to 1. Small picture sets: balanced accuracy. All arms together: bash slurm.sh compare",
             "%-36s %-10s %-16s %s" % ("", "head", "held-out fold", "validation patients")]
     out += ["%-36s %-10s %-16s %s" % r for r in table] or ["none yet"]
     try:

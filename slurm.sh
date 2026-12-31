@@ -4,6 +4,7 @@
 #                                     Safe to repeat: never cancels or resubmits a job. E.g.: bash slurm.sh go 8 all
 #   bash slurm.sh page                keep the live page up to date (go does this by itself)
 #   bash slurm.sh setup               download and install (login machine, needs internet, safe to repeat)
+#   bash slurm.sh setup more          the pictures for the outline, cell, tumour map and HER2 runs
 #   bash slurm.sh gpu                 can a job use a GPU? (seconds)
 #   bash slurm.sh test                job: real training steps on one GPU, prints memory and hours
 #   bash slurm.sh list                every run: its name, whether it is finished, what it is
@@ -50,7 +51,7 @@ case "${1:-}" in
   page)  [ -f runs/page_repo.json ] || { echo "No page yet. Start with: bash slurm.sh go 8 all"; exit 1; }
          export NAME PART; nohup setsid python3 page.py loop >> runs/page.log 2>&1 < /dev/null &
          [ "${2:-}" = quiet ] || echo "The page is being kept up to date. Log: runs/page.log" ;;
-  setup) exec bash setup.sh ;;
+  setup) exec bash setup.sh "${@:2}" ;;
   gpu)   exec srun -p "$PART" $SLURM_ARGS -J $NAME-gpu --gres=gpu:1 --cpus-per-task=2 --mem=8G --time=00:05:00 python3 gpu_test.py ;;
   test)
     ready; : > runs/test.log
@@ -59,10 +60,14 @@ case "${1:-}" in
   start)
     ready
     N="${2:-}"; [[ "$N" =~ ^[1-8]$ ]] || { echo "First the number of GPUs, 1 to 8, then the names: bash slurm.sh start 8 all"; exit 1; }
-    JOBS="${JOBS:-$([ "$N" -ge 3 ] && echo 2 || echo 4)}"
-    if [ -n "$(squeue -h -u "$USER" -n $NAME)" ]; then echo "Already queued or running:"; squeue -u "$USER" -n $NAME; exit 1; fi
+    JOBS="${JOBS:-$([ "$N" -ge 3 ] && echo 3 || echo 4)}"
+    if [ -n "$(squeue -h -u "$USER" -n $NAME)" ]; then   # no second job: the next one to start takes these along
+      PLAN="$("$PY" run.py --plan "${@:3}")" || exit 1
+      { cat runs/added.txt 2>/dev/null; tr + '\n' <<< "$PLAN"; } | sort -u > runs/added.part && mv runs/added.part runs/added.txt
+      echo "Already queued or running, so nothing new was submitted. The next job to start takes these runs along."; exit 0
+    fi
     [ -f runs/.hf/config.json ] || { [ -f .hf_token ] && hf_setup; } || echo "Training WITHOUT uploads to Hugging Face. To turn them on: bash slurm.sh upload"
-    PLAN="$("$PY" run.py --plan "${@:3}")" || exit 1
+    PLAN="$("$PY" run.py --plan "${@:3}")" || exit 1; rm -f runs/added.txt
     K=$(awk -F+ '{print NF}' <<< "$PLAN")   # one run per GPU
     [ "$N" -le "$K" ] || { echo "Taking $K GPU(s), not $N: one run uses one GPU."; N=$K; }
     for i in $(seq "$JOBS"); do   # singleton: one at a time, each continues where the last one was cut off
@@ -83,5 +88,5 @@ case "${1:-}" in
     [ "${2:-}" = auto ] || exec "$PY" hf_upload.py all
     uploads; echo "Uploading in the background until the training jobs end. Log: runs/hf.log" ;;
   pack)   F="results_$(date +%Y%m%d_%H%M).tar.gz"; tar -czf "$F" --exclude='*.pt' --exclude='*.npy' --exclude='*.part' --exclude=lock --exclude=.hf runs && ls -lh "$F" ;;
-  *) sed -n '2,22p' "$0" ;;
+  *) sed -n '2,23p' "$0" ;;
 esac

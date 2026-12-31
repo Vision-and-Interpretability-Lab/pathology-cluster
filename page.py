@@ -66,7 +66,8 @@ def who(k=None):
 
 def check_read():   # better to know now than after the install
     k = os.environ.get("HF_READ_TOKEN") or sys.exit("No key given.")
-    for what, p in (("the private set pathology-slide-tiles", "/api/datasets/%s/pathology-slide-tiles" % who(k)), ("H-optimus-0. Accept its terms and allow gated repos", "/bioptimus/H-optimus-0/resolve/main/config.json"),
+    me = who(k)
+    for what, p in tuple(("the private set " + s, "/api/datasets/%s/%s" % (me, s)) for s in ("pathology-slide-tiles", "pathology-outlines", "pathology-cells", "pathology-her2")) + (  ("H-optimus-0. Accept its terms and allow gated repos", "/bioptimus/H-optimus-0/resolve/main/config.json"),
                     ("Virchow. Accept its terms and allow gated repos", "/paige-ai/Virchow/resolve/main/config.json")):
         try:
             call(p, k=k)

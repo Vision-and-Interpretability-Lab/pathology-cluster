@@ -24,6 +24,19 @@ def chosen(names):
     return sorted(dict.fromkeys(out), key=lambda n: not any(n in JOBS[m]["needs"] for m in out))
 
 
+def wanted(do):
+    """What a job should run: what it was started with, plus what `slurm.sh start` added while it waited."""
+    try:
+        do += "+" + "+".join(open(f"{RUNS}/added.txt").read().split())
+    except OSError:
+        pass
+    return chosen(do.split("+"))
+
+
+def unprepared(n):
+    return [s for s in JOBS[n].get("sets", []) if not os.path.exists(f"{ROOT}/prepared/{s}/index.csv")]
+
+
 def command(n, out=None):
     return [sys.executable, f"src/{JOBS[n]['script']}", *(["fit"] if JOBS[n]["script"] == "train_heads.py" else []), *JOBS[n]["flags"].split(),
             "--run" if JOBS[n]["script"] == "embed.py" else "--out", out or f"runs/{n}"]
@@ -190,6 +203,9 @@ def plan(names):
         sys.exit((f"No run called {', '.join(wrong)}. " if wrong else "Say which runs. ") + "Groups:\n  " + "\n  ".join(groups) + "\nNames:\n  " + "\n  ".join(JOBS))
     go, unchecked = [], False
     for n in chosen(names):
+        if unprepared(n):
+            note(f"  LATER  {n:<36} its pictures are not here yet: bash slurm.sh setup more")
+            continue
         started, hf = os.path.exists(f"{RUNS}/{n}/log.jsonl"), []
         if not done(n) and not started:
             hf = on_hf(n)
@@ -215,7 +231,7 @@ if __name__ == "__main__":
     if sys.argv[1:2] == ["--plan"]:
         plan(sys.argv[2:])
         sys.exit()
-    names = chosen((sys.argv[1] if len(sys.argv) > 1 else "").split("+"))
+    names = wanted(sys.argv[1] if len(sys.argv) > 1 else "")
     if not names:
         sys.exit("nothing to run")
     g = gpus()

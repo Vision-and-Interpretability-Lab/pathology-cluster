@@ -15,3 +15,5 @@ __pycache__/
 *.part
 *.safetensors
 results_*.tar.gz
+prepared/
+*.pkl

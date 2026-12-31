@@ -21,7 +21,6 @@ if [ "$GO_STEP" = work ]; then
   if [ -z "$(queued "$NAME")" ]; then
     stage busy "installing and downloading, about 45 GB the first time"
     bash setup.sh 9>&- || stop "installing and downloading"
-    unset HF_READ_TOKEN
     if ! grep -q "TEST PASSED" runs/test.log 2>/dev/null; then
       ours=
       if [ -z "$(queued "$NAME-test")" ]; then
@@ -37,15 +36,23 @@ if [ "$GO_STEP" = work ]; then
     fi
     if [ -z "$(queued "$NAME")" ]; then 
       bash slurm.sh start "$N" "$@" > runs/start.txt 2>&1 9>&-; RC=$?; cat runs/start.txt
-      if grep -q "Nothing to run" runs/start.txt; then stage done "all of these runs are finished"; exit 0; fi
-      [ $RC = 0 ] || [ -n "$(queued "$NAME")" ] || stop "starting the runs"
+      if grep -q "Nothing to run" runs/start.txt; then :; else
+      [ $RC = 0 ] || [ -n "$(queued "$NAME")" ] || stop "starting the runs"; fi
     fi
   fi
-  stage done "the test has passed and the runs are in Slurm's hands"
+  # the rest comes after the first runs are in the queue, so they never wait for it
+  stage busy "the first runs are in Slurm's hands. Downloading and preparing the pictures for the outline, cell, tumour map and HER2 runs, about 20 GB"
+  bash setup.sh more > runs/more.txt 2>&1 9>&-; RC=$?; cat runs/more.txt
+  unset HF_READ_TOKEN
+  bash slurm.sh start "$N" "$@" > runs/start.txt 2>&1 9>&-; S=$?; cat runs/start.txt
+  if [ $RC != 0 ]; then echo; tail -20 runs/more.txt; stage stopped "the runs are in Slurm's hands, but some picture sets are not ready. The last lines are below. Running the same command again tries them again."; exit 1; fi
+  if grep -q "Nothing to run" runs/start.txt; then stage done "all of these runs are finished"; exit 0; fi
+  [ $S = 0 ] || stop "starting the outline, cell, tumour map and HER2 runs"
+  stage done "the test has passed and all runs are in Slurm's hands"
   exit 0
 fi
 python3 -c 1 2>/dev/null || { echo "No python3 on this machine."; exit 1; }
-if [ ! -f bundle/checked.json ] && [ "$(df -Pk . | awk 'NR==2 {print $4}')" -lt 70000000 ]; then df -h .; echo "STOPPED: less than 70 GB free here."; exit 1; fi
+if [ ! -f bundle/checked.json ] && [ "$(df -Pk . | awk 'NR==2 {print $4}')" -lt 110000000 ]; then df -h .; echo "STOPPED: less than 110 GB free here."; exit 1; fi
 # Key 1 can only write to the status page's repo. It stays in this folder, because the page is updated for as long as the runs last.
 LINK=
 [ ! -f .hf_page_token ] || LINK="$(python3 page.py check 2> runs/check.txt)" || cat runs/check.txt
@@ -55,7 +62,8 @@ while [ -z "$LINK" ]; do
   LINK="$(python3 page.py check 2> runs/check.txt)" || { cat runs/check.txt; rm -f .hf_page_token; LINK=; }
 done
 # Key 2 can only read the tiles and the gated models. It is used for the download and never written to disk.
-while [ ! -f tasks/kidney_grade.csv ]; do
+whole() { [ -f tasks/kidney_grade.csv ] && . ./env.sh && "$PY" src/get_data.py --more --check; }
+while ! (whole) 2>/dev/null; do
   read -rsp "Read-only key for the tiles and models (hidden, not saved): " HF_READ_TOKEN || { echo; exit 1; }; echo; export HF_READ_TOKEN
   python3 page.py check-read 2> runs/check.txt && break; cat runs/check.txt
 done

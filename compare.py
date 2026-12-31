@@ -20,6 +20,14 @@ for e in EXP:
     if e["group"] != "heads": continue
     for f in sorted(glob.glob(f"{ROOT}/runs/{e['name']}/*/result.json")):
         r = read(f); rows.append([r["task"], f"{e['name']}, {r['pool']}", "15 heads", r["inner_folds"][0], round(main(r["validation"]), 3), " ".join(f"{k} {main(x):.3f}" for k, x in r["by_hospital"].items())])
+for e in EXP:                                                    # outlines: mean Dice. Tumour map: AUC per slide. Small picture sets: balanced accuracy over five folds
+    f = f"{ROOT}/runs/{e['name']}/result.json"
+    if e["group"] not in ("outline", "small") or not os.path.exists(f"{ROOT}/runs/{e['name']}/DONE"): continue
+    r = read(f)
+    if "dice" in r: x, more, kind = r["mean_dice"], " ".join(f"{k} {v:.2f}" for k, v in r["dice"].items() if v is not None), "Dice"
+    elif "scores" in r: q = r["scores"][r["pick"]]; x, more, kind = q["auc"], " ".join(f"{k} {v[0]}" for k, v in q["by_organ"].items()), "AUC"
+    else: x, more, kind = r["balanced_accuracy"], " ".join(f"{k} {v:.2f}" for k, v in r["auc_each"].items()), "balanced acc."
+    rows.append([r["set"], e["name"], kind, "", round(x, 3), more])
 rows.sort(key=lambda r: (r[0], -(r[4] or 0))); head = ["task", "arm", "models", "folds", "validation", "by hospital"]
 os.makedirs(f"{ROOT}/runs", exist_ok=True)
 with open(f"{ROOT}/runs/compare.csv", "w", newline="") as f: csv.writer(f).writerows([head, *rows])

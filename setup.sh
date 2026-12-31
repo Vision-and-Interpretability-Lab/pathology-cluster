@@ -4,11 +4,21 @@
 #   DATA=all (default): the training slides of kidney, lung and glioma and all three models, for every run
 #   DATA=kidney: SORCE and TCGA clear cell with H-optimus-0, enough for the tuned and scratch runs
 # Seoul, Edinburgh and CPTAC are left out on purpose: they are outside tests, and those stay closed until a choice is agreed.
+#   bash setup.sh more: the pictures for the outline, cell, tumour map and HER2 runs, about 20 GB more. The other runs don't wait for them
 set -euo pipefail
 cd "$(dirname "$0")"
 PYF=cpython-3.11.18+20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz
 PYSHA=5f30d27b1b62ad31d6a229d8da25a8d331fecde5ee64f8aef0ed53be0dadd0a3
 export PYTHONNOUSERSITE=1 PIP_CONFIG_FILE=/dev/null
+if [ "${1:-}" = more ]; then
+  . ./env.sh
+  if ! "$PY" src/get_data.py --more --check; then
+    [ -n "${HF_READ_TOKEN:-}" ] || { read -rsp "Read key (hidden, not saved): " HF_READ_TOKEN; echo; }
+    HF_READ_TOKEN="$HF_READ_TOKEN" "$PY" src/get_data.py --more
+  fi
+  unset HF_READ_TOKEN
+  mkdir -p prepared; exec "$PY" src/prep.py
+fi
 echo "== 1 of 3: Python and packages (about 8 GB installed)"
 if [ -z "${PATHOLOGY_PYTHON:-}" ]; then
   mkdir -p bundle env
@@ -43,5 +53,7 @@ unset HF_READ_TOKEN
 mkdir -p data; ln -sfn ../bundle/pathology-slide-tiles data/pathology-slide-tiles
 
 echo "== 3 of 3: task tables"
-"$PY" src/make_tasks.py > tasks.log.part && mkdir -p runs && mv tasks.log.part runs/tasks.txt && grep -A4 "^kidney_grade$" runs/tasks.txt
+MADE="$(cat src/make_tasks.py data/pathology-slide-tiles/slides.csv data/pathology-slide-tiles/labels/*.csv | sha256sum)"   # a running job may be reading the tables, so they are only written when something changed
+[ "$(cat tasks/made 2>/dev/null)" = "$MADE" ] || { "$PY" src/make_tasks.py > tasks.log.part && mkdir -p runs && mv tasks.log.part runs/tasks.txt && echo "$MADE" > tasks/made; }
+grep -A4 "^kidney_grade$" runs/tasks.txt
 echo; echo "SETUP DONE. Next: bash slurm.sh gpu"

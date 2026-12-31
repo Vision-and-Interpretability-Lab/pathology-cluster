@@ -1,6 +1,6 @@
 """Preflight inside a job; --bench also times real training steps at full size. The GPU numbers come from PyTorch, never from nvidia-smi."""
 import csv, json, os, re, shutil, subprocess, sys, tempfile, time
-from run import EXP, JOBS, ROOT, chosen, command, done
+from run import EXP, JOBS, ROOT, command, done, unprepared, wanted
 
 bad, bench = [], "--bench" in sys.argv
 
@@ -12,7 +12,7 @@ def ok(cond, msg, fix=""):
 
 
 TIMED = ("tuned-kidney-grade-fold1", "scratch-kidney-grade-fold1", "tuned-kidney-grade-tcga-fold1", "scratch-kidney-grade-tcga-fold1")
-todo = list(TIMED) if bench else [n for n in chosen(os.environ.get("DO", "").split("+")) if not done(n)]
+todo = list(TIMED) if bench else [n for n in wanted(os.environ.get("DO", "")) if not done(n)]
 if bench:
     todo += [e["name"] for e in EXP if e["group"] == "read"]
 need, models = {d for n in todo for d in JOBS[n]["datasets"]}, {m for n in todo for m in JOBS[n]["models"]}
@@ -28,6 +28,8 @@ except (OSError, ValueError) as e:
     ok(False, f"downloads ({e})", "bash slurm.sh setup")
 tables = {JOBS[n]["flags"].split("--task ")[1].split()[0] for n in todo if "--task" in JOBS[n]["flags"]}
 ok(all(os.path.exists(f"{ROOT}/tasks/{t}.csv") for t in tables), "task tables", "bash slurm.sh setup")
+lost = sorted({s for n in todo for s in unprepared(n)})
+ok(not lost, "picture sets" + (f", missing: {', '.join(lost)}" if lost else ""), "bash slurm.sh setup more")
 free = shutil.disk_usage(ROOT).free / 1e9
 ok(free > 20, f"disk: {free:.0f} GB free, 20 needed: about 6 for the numbers of all tiles, a few for saved training, the rest spare")
 import torch
@@ -86,4 +88,4 @@ if bench:
         k = sum(e["group"] == g for e in EXP)
         print(f"  {g:<14}{k} runs, at most {h * k:.1f} GPU-hours; on {k} GPUs at most {h:.1f} hours")
     print(f"  read          5 runs, about {read:.1f} GPU-hours")
-    print("\nTEST PASSED. Send these lines back before starting anything else.")
+    print("\nTEST PASSED")
