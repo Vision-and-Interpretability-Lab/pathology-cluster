@@ -1,0 +1,17 @@
+.hf_token
+*token*
+*HANDOFF*
+bundle/
+env/
+runs/
+data
+features/
+tasks/
+splits/
+__pycache__/
+*.pt
+*.npy
+*.npz
+*.part
+*.safetensors
+results_*.tar.gz

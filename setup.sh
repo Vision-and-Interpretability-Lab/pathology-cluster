@@ -1,0 +1,47 @@
+#!/bin/bash
+# Called by `bash slurm.sh setup`, on the login machine (needs internet). Installs Python and the packages into env/, downloads tiles, labels
+# and models into bundle/, and makes the task tables. No root. Safe to run again: finished parts are skipped.
+#   DATA=all (default): the training slides of kidney, lung and glioma and all three models, for every run
+#   DATA=kidney: SORCE and TCGA clear cell with H-optimus-0, enough for the tuned and scratch runs
+# Seoul, Edinburgh and CPTAC are left out on purpose: they are outside tests, and those stay closed until a choice is agreed.
+set -euo pipefail
+cd "$(dirname "$0")"
+PYF=cpython-3.11.18+20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz
+PYSHA=5f30d27b1b62ad31d6a229d8da25a8d331fecde5ee64f8aef0ed53be0dadd0a3
+export PYTHONNOUSERSITE=1 PIP_CONFIG_FILE=/dev/null
+echo "== 1 of 3: Python and packages (about 8 GB installed)"
+if [ -z "${PATHOLOGY_PYTHON:-}" ]; then
+  mkdir -p bundle env
+  if [ ! -x env/python/bin/python3 ]; then
+    curl -fL --retry 5 --retry-delay 3 -o bundle/python.tar.gz.part "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/${PYF/+/%2B}"
+    [ "$(sha256sum bundle/python.tar.gz.part | cut -d' ' -f1)" = "$PYSHA" ] || { rm -f bundle/python.tar.gz.part; echo "BAD CHECKSUM: Python. Run it again."; exit 1; }
+    mv bundle/python.tar.gz.part bundle/python.tar.gz; tar -xzf bundle/python.tar.gz -C env
+  fi
+  PY="$PWD/env/python/bin/python3"
+  if [ "$(cat env/installed 2>/dev/null)" != "$(sha256sum requirements.txt)" ]; then
+    "$PY" -m pip install --no-cache-dir --retries 10 --timeout 60 torch==2.11.0+cu128 torchvision==0.26.0+cu128 --index-url https://download.pytorch.org/whl/cu128
+    "$PY" -m pip install --no-cache-dir --retries 10 --timeout 60 -r requirements.txt
+    sha256sum requirements.txt > env/installed
+  fi
+else PY="$PATHOLOGY_PYTHON"; fi
+"$PY" -c "import torch, timm; print('PyTorch', torch.__version__, 'and timm', timm.__version__, 'installed')"
+
+echo "== 2 of 3: tiles, labels and models"
+case "${DATA:-all}" in
+  kidney) GET=(--datasets sorce,tcga_kirc --models h-optimus-0) ;;
+  all)    GET=(--datasets sorce,tcga_kirc,tcga_kirp,tcga_kich,alchemist_alch,tcga_luad,tcga_lusc,tcga_lgg,tcga_gbm --models h-optimus-0,virchow,midnight) ;;
+  *) echo "DATA is kidney or all"; exit 1 ;;
+esac
+if ! "$PY" src/get_data.py "${GET[@]}" --check; then
+  if [ -z "${HF_READ_TOKEN:-}" ]; then
+    echo "The tiles are in a private set. Paste a READ-ONLY Hugging Face key that can open it. It stays hidden, is used for this download only, and is not saved."
+    read -rsp "Read key: " HF_READ_TOKEN; echo
+  fi
+  HF_READ_TOKEN="$HF_READ_TOKEN" "$PY" src/get_data.py "${GET[@]}"
+fi
+unset HF_READ_TOKEN
+mkdir -p data; ln -sfn ../bundle/pathology-slide-tiles data/pathology-slide-tiles
+
+echo "== 3 of 3: task tables"
+"$PY" src/make_tasks.py > tasks.log.part && mkdir -p runs && mv tasks.log.part runs/tasks.txt && grep -A4 "^kidney_grade$" runs/tasks.txt
+echo; echo "SETUP DONE. Next: bash slurm.sh gpu"
