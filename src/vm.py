@@ -11,7 +11,7 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 import requests
 import readers as e
-from full import ZOOM, name, tiles_of
+from full import cut_views, name as slide_name      # name: a local of send() below
 
 STALE = 2.5 * 3600      # a slide that someone took this long ago without delivering is free again
 
@@ -92,7 +92,7 @@ def side_by_side(rows):
 
 def cut(path, r, d, most, s):
     t, c = time.time(), time.process_time()
-    try: n, found, b = tiles_of(path, r["slide_id"], Path(d) / "out" / f"{name(s, r)}.jpgs", ZOOM[s][1] if s in ZOOM else most, ZOOM.get(s, (.5,))[0]); return dict(tiles=n, found=found, bytes=b, sec=round(time.time() - t), cpu=round(time.process_time() - c))
+    try: n, found, b, total = cut_views(path, r, s, Path(d) / "out", most); return dict(tiles=n, found=found, bytes=b, **({"all": total} if total != b else {}), sec=round(time.time() - t), cpu=round(time.process_time() - c))
     except Exception as x: return dict(why=f"{type(x).__name__}: {x}"[:300])
 
 
@@ -100,7 +100,7 @@ def main():
     p = argparse.ArgumentParser(); p.add_argument("--set", required=True); p.add_argument("--store", required=True); p.add_argument("--down", type=int, default=4, help="slides arriving at once"); p.add_argument("--slow", type=int, default=2, help="of those, at most this many from an archive's own server, so that the fast Amazon ones don't wait for it"); p.add_argument("--pieces", type=int, default=4); p.add_argument("--workers", type=int, default=os.cpu_count())
     p.add_argument("--most", type=int, default=12000); p.add_argument("--bundle", type=float, default=4e9); p.add_argument("--work", default="work"); p.add_argument("--room", type=float, default=30e9); p.add_argument("--limit", type=int); a = p.parse_args()
     S = Bucket(a.store) if a.store.startswith("gs://") else Folder(a.store); me = f"{socket.gethostname()}-{os.getpid()}"; work = Path(a.work); shutil.rmtree(work, ignore_errors=True); work.mkdir(parents=True)
-    R = {name(a.set, r): r for r in side_by_side(list(csv.DictReader(io.StringIO(S.read(f"lists/{a.set}.csv").decode()))))}; R = dict(list(R.items())[:a.limit])
+    R = {slide_name(a.set, r): r for r in side_by_side(list(csv.DictReader(io.StringIO(S.read(f"lists/{a.set}.csv").decode()))))}; R = dict(list(R.items())[:a.limit])
     lock, seen = threading.Lock(), {}; stat = dict(machine=me, set=a.set, got=0, got_gb=0., cut=0, tiles=0, sent=0, sent_gb=0., cpu=0, failed={}, began=time.time(), end=False); ready, packed = queue.Queue(a.workers), queue.Queue(); claim = lambda k: f"claims/{a.set}/{k}"
 
     def delivered():
@@ -162,7 +162,7 @@ def main():
                     time.sleep(10 * 2 ** i)
             stat["sent"] += len(now); stat["sent_gb"] += f.stat().st_size / 1e9; f.unlink(); [shutil.rmtree(d, ignore_errors=True) for _, d, _ in now]; n += 1; now, size = [], 0
         while (x := packed.get()) is not None:
-            now.append(x); size += x[2]["bytes"]
+            now.append(x); size += x[2].get("all", x[2]["bytes"])      # all: the zooms set's three files of a slide
             if size >= a.bundle: send()
         send()
 
