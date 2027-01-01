@@ -112,6 +112,9 @@ def main(mode):
         if load(f"{HF}/status.json", {}).get("ok", True):
             return
         mode = "due"
+    last = load(f"{HF}/status.json", {})
+    if mode == "due" and last.get("ok") and 0 <= time.time() - last.get("t", 0) < 300:   # at most every 5 minutes, for the same reason
+        return
     lock = open(f"{HF}/lock", "w")   # one upload at a time; the periodic one just comes back later
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | (fcntl.LOCK_NB if mode == "due" else 0))
@@ -133,17 +136,23 @@ def main(mode):
     small = [f for f in new if not f.endswith((".pt", ".npy")) and (mode == "all" or "/" not in f or f.split("/")[0] in runs)]
     if small:   # first, so the scores are safe within seconds
         say(f"uploading scores and logs: {len(small)} files")
-        upload(api, repo, small, now, "scores and logs: " + ", ".join(runs))
+        upload(api, repo, small, now, f"scores and logs of {len(runs)} runs")
+    packs, size = [[[], []]], 0   # many runs in one commit, up to 5 GB: Hugging Face takes about 128 commits an hour, then makes everyone wait for an hour
     for r in runs:
         big = [f for f in new if f.endswith((".pt", ".npy")) and f.startswith(r + "/")]
+        if packs[-1][1] and size + sum(now[f][0] for f in big) > 5e9:
+            packs, size = packs + [[[], []]], 0
+        packs[-1][0].append(r)
+        packs[-1][1] += big
+        size += sum(now[f][0] for f in big)
+    for rs, big in packs:
         if big:
-            say(f"uploading {r}: {len(big)} files, {sum(now[f][0] for f in big) / 1e9:.1f} GB")
-            upload(api, repo, big, now, f"{r}: weights")
-        if steps.get(r):
-            done = load(f"{HF}/steps.json", {})
-            done[r] = steps[r]
-            save(f"{HF}/steps.json", done)
-        say(f"{r} uploaded")
+            say(f"uploading weights of {len(rs)} runs: {len(big)} files, {sum(now[f][0] for f in big) / 1e9:.1f} GB")
+            upload(api, repo, big, now, f"weights of {len(rs)} runs: " + ", ".join(rs[:8]) + (", ..." if len(rs) > 8 else ""))
+        done = load(f"{HF}/steps.json", {})
+        done.update({r: steps[r] for r in rs if steps.get(r)})
+        save(f"{HF}/steps.json", done)
+        say(f"uploaded: {', '.join(rs)}" if rs else "nothing new to upload")
     if mode == "all":
         there = {f.path: f.size for f in api.list_repo_tree(repo, recursive=True) if hasattr(f, "size")}
         bad = [f for f in now if f not in there or f.endswith(".pt") and there[f] != now[f][0]]
