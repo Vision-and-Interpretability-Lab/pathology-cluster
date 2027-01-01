@@ -1,6 +1,6 @@
 """Preflight inside a job; --bench also times real training steps at full size. The GPU numbers come from PyTorch, never from nvidia-smi."""
 import csv, json, os, re, shutil, subprocess, sys, tempfile, time
-from run import EXP, JOBS, ROOT, command, done, unprepared, wanted
+from run import EXP, JOBS, ROOT, command, done, here, unprepared, wanted
 
 bad, bench = [], "--bench" in sys.argv
 
@@ -12,9 +12,8 @@ def ok(cond, msg, fix=""):
 
 
 TIMED = ("tuned-kidney-grade-fold1", "scratch-kidney-grade-fold1", "tuned-kidney-grade-tcga-fold1", "scratch-kidney-grade-tcga-fold1")
+TIMED = [n for n in TIMED if not unprepared(n)]   # the rest of the data may still be on its way
 todo = list(TIMED) if bench else [n for n in wanted(os.environ.get("DO", "")) if not done(n)]
-if bench:
-    todo += [e["name"] for e in EXP if e["group"] == "read"]
 need, models = {d for n in todo for d in JOBS[n]["datasets"]}, {m for n in todo for m in JOBS[n]["models"]}
 T = f"{ROOT}/data/pathology-slide-tiles"
 try:
@@ -72,7 +71,7 @@ if bench:
     rate = {}
     for e in EXP:
         m = e["models"][0] if e["group"] == "read" else None
-        if not m:
+        if not m or m not in here() or not here() & set(e["datasets"]):   # 12 slides of any of its datasets are enough
             continue
         if m not in rate:
             p = subprocess.run([*command(e["name"], f"{tmp}/{m}"), "--out", f"{tmp}/features", "--limit", "12"], cwd=ROOT, capture_output=True, text=True, env=dict(os.environ, HF_HUB_OFFLINE="1"))
@@ -87,5 +86,5 @@ if bench:
     for g, h in hours.items():
         k = sum(e["group"] == g for e in EXP)
         print(f"  {g:<14}{k} runs, at most {h * k:.1f} GPU-hours; on {k} GPUs at most {h:.1f} hours")
-    print(f"  read          5 runs, about {read:.1f} GPU-hours")
+    print(f"  read          about {read:.1f} GPU-hours with {', '.join(rate)}")
     print("\nTEST PASSED")

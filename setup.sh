@@ -2,6 +2,8 @@
 # Called by `bash slurm.sh setup`, on the login machine (needs internet). Installs Python and the packages into env/, downloads tiles, labels
 # and models into bundle/, and makes the task tables. No root. Safe to run again: finished parts are skipped.
 #   DATA=all (default): the training slides of kidney, lung and glioma and all three models, for every run
+#   DATA=first: only what the first runs need, SORCE and H-optimus-0
+#   bash setup.sh data: like all, but leaves the packages alone, so it can go on while jobs run
 #   DATA=kidney: SORCE and TCGA clear cell with H-optimus-0, enough for the tuned and scratch runs
 # Seoul, Edinburgh and CPTAC are left out on purpose: they are outside tests, and those stay closed until a choice is agreed.
 #   bash setup.sh more: the pictures for the outline, cell, tumour map and HER2 runs, about 20 GB more. The other runs don't wait for them
@@ -31,7 +33,7 @@ if [ -z "${PATHOLOGY_PYTHON:-}" ]; then
     mv bundle/python.tar.gz.part bundle/python.tar.gz; tar -xzf bundle/python.tar.gz -C env
   fi
   PY="$PWD/env/python/bin/python3"
-  if [ "$(cat env/installed 2>/dev/null)" != "$(sha256sum requirements.txt)" ]; then
+  if [ "${1:-}" != data ] && [ "$(cat env/installed 2>/dev/null)" != "$(sha256sum requirements.txt)" ]; then
     "$PY" -m pip install --no-cache-dir --retries 10 --timeout 60 torch==2.11.0+cu128 torchvision==0.26.0+cu128 --index-url https://download.pytorch.org/whl/cu128
     "$PY" -m pip install --no-cache-dir --retries 10 --timeout 60 -r requirements.txt
     sha256sum requirements.txt > env/installed
@@ -41,9 +43,10 @@ else PY="$PATHOLOGY_PYTHON"; fi
 
 echo "== 2 of 3: tiles, labels and models"
 case "${DATA:-all}" in
+  first)  GET=(--datasets sorce --models h-optimus-0) ;;
   kidney) GET=(--datasets sorce,tcga_kirc --models h-optimus-0) ;;
-  all)    GET=(--datasets sorce,tcga_kirc,tcga_kirp,tcga_kich,alchemist_alch,tcga_luad,tcga_lusc,tcga_lgg,tcga_gbm --models h-optimus-0,virchow,midnight) ;;
-  *) echo "DATA is kidney or all"; exit 1 ;;
+  all)    GET=(--datasets sorce,tcga_kirc,tcga_kirp,tcga_kich,tcga_lgg,tcga_gbm,alchemist_alch,tcga_luad,tcga_lusc --models h-optimus-0,virchow,midnight) ;;
+  *) echo "DATA is first, kidney or all"; exit 1 ;;
 esac
 if ! "$PY" src/get_data.py "${GET[@]}" --check; then
   if [ -z "${HF_READ_TOKEN:-}" ]; then

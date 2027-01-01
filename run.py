@@ -5,7 +5,9 @@ repeated. A run with "needs" waits for those runs, and is given up if one of the
     python run.py NAME+NAME...          these runs or groups
     python run.py NAME+NAME... --polite   on a shared computer: starts nothing new while someone else's program is on the card, or while runs/PAUSE exists
     python run.py --plan [NAME ...]     only say what would run
-    python run.py --sets NAME ...       the picture sets these runs still need
+    python run.py --sets NAME ...       the picture sets and other data these runs still need
+    python run.py --ready NAME ...      the runs whose data is here
+Data may still be arriving while a job trains: new runs join the job as `slurm.sh start` adds them.
 """
 import json, os, platform, subprocess, sys, threading, time, urllib.error, urllib.request
 try:
@@ -20,6 +22,7 @@ EXP = json.load(open(f"{ROOT}/experiments.json"))
 JOBS = {e["name"]: e for e in EXP}
 SIDE = int(os.environ.get("SIDE", 6))   # at most this many runs on one GPU
 HF_RUNS = "Vail-Holos/pathology-runs"
+HUB = os.environ.get("HF_ENDPOINT", "https://huggingface.co")
 MAX_FAILS = 3
 assert len(JOBS) == len(EXP) and all(n in JOBS for e in EXP for n in e["needs"]), "experiments.json: a name is used twice, or a run needs one that isn't there"
 mutex, running, given_up, told, good = threading.Lock(), {}, set(), set(), set()   # running: name -> (GPU, GiB it may need)
@@ -43,8 +46,26 @@ def wanted(do):
     return chosen(do.split("+"))
 
 
+def here(seen={}):
+    """Names of the datasets and models that are downloaded and checked."""
+    p = f"{ROOT}/bundle/checked.json"
+    try:
+        t = os.stat(p).st_mtime_ns
+        if seen.get("t") != t:
+            f = [x.split("/") for part in json.load(open(p)).values() for x in part]
+            seen.update(t=t, names={x[3] for x in f if x[:2] == ["pathology-slide-tiles", "data"]} | {x[1] for x in f if x[0] == "models"})
+    except (OSError, ValueError):
+        return set()
+    return seen["names"]
+
+
 def unprepared(n):
-    return [s for s in JOBS[n].get("sets", []) if not os.path.exists(f"{ROOT}/prepared/{s}/index.csv")]
+    """What this run still needs: picture sets, datasets, models."""
+    return [s for s in JOBS[n].get("sets", []) if not os.path.exists(f"{ROOT}/prepared/{s}/index.csv")] + [x for x in JOBS[n]["datasets"] + JOBS[n]["models"] if x not in here()]
+
+
+def ready(n):
+    return not unprepared(n) and all(done(g) or ready(g) for g in JOBS[n]["needs"])
 
 
 def command(n, out=None):
@@ -296,8 +317,8 @@ def worker(gpu, name, gib, names, fails):
         lock.close()
 
 
-def on_hf(n):
-    """Files of a run on Hugging Face; [] if none, None if it can't be checked."""
+def on_hf(n, top={}):
+    """Files of a run on Hugging Face; [] if none, None if it can't be checked. The list of runs is asked for once, not for every run: requests are limited."""
     try:
         repo = json.load(open(f"{RUNS}/.hf/config.json"))["repo"]
     except (OSError, ValueError, KeyError):
@@ -305,14 +326,19 @@ def on_hf(n):
     key = os.environ.get("HF_TOKEN")   # the results repo is private
     if not key:   # limited keys: nothing was uploaded there by this folder
         return []
-    try:
-        q = urllib.request.Request(f"https://huggingface.co/api/models/{repo}/tree/main/{n}", headers={"Authorization": f"Bearer {key}"} if key else {})
-        with urllib.request.urlopen(q, timeout=15) as r:
-            return [os.path.basename(f["path"]) for f in json.load(r)]
-    except urllib.error.HTTPError as e:
-        return [] if e.code == 404 else None
-    except (OSError, ValueError):
-        return None
+
+    def names(folder):
+        try:
+            q = urllib.request.Request(f"{HUB}/api/models/{repo}/tree/main{folder}", headers={"Authorization": f"Bearer {key}"})
+            with urllib.request.urlopen(q, timeout=15) as r:
+                return [os.path.basename(f["path"]) for f in json.load(r)]
+        except urllib.error.HTTPError as e:
+            return [] if e.code == 404 else None
+        except (OSError, ValueError):
+            return None
+    if "runs" not in top:
+        top["runs"] = names("")
+    return names(f"/{n}") if top["runs"] and n in top["runs"] else top["runs"] and []
 
 
 def plan(names):
@@ -322,10 +348,10 @@ def plan(names):
     wrong = [n for n in names if n not in [*JOBS, *groups, "all"]]
     if wrong or not names:
         sys.exit((f"No run called {', '.join(wrong)}. " if wrong else "Say which runs. ") + "Groups:\n  " + "\n  ".join(groups) + "\nNames:\n  " + "\n  ".join(JOBS))
-    go, unchecked = [], False
+    go, unchecked, can = [], False, {n for n in chosen(names) if ready(n)}   # asked once: data may arrive while this runs
     for n in chosen(names):
-        if unprepared(n):
-            note(f"  LATER  {n:<36} its pictures are not here yet, see setup more and setup slides")
+        if not done(n) and n not in can:
+            note(f"  LATER  {n:<36} waits for data: {', '.join(unprepared(n) or JOBS[n]['needs'])}")
             continue
         started, hf = os.path.exists(f"{RUNS}/{n}/log.jsonl"), []
         if not done(n) and not started:
@@ -351,6 +377,8 @@ def plan(names):
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--sets"]:   # for go.sh: which picture sets do these runs still need?
         sys.exit(print(" ".join(sorted({s for n in chosen(sys.argv[2:]) if not done(n) for s in unprepared(n)}))))
+    if sys.argv[1:2] == ["--ready"]:
+        sys.exit(print(" ".join(n for n in chosen(sys.argv[2:]) if ready(n))))
     if sys.argv[1:2] == ["--plan"]:
         plan(sys.argv[2:])
         sys.exit()

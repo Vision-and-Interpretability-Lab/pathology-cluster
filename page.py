@@ -9,9 +9,10 @@ before setup has installed anything. Started by `bash slurm.sh go` and `bash slu
 The key is HF_TOKEN, set by slurm.sh, or .hf_page_token with limited keys. The page's repo is <account>/pathology-runs and must be private. Other people's user and job names are never
 read into the page. Tiles, tables of patients and trained weights are never uploaded here.
 """
-import base64, contextlib, datetime as dt, getpass, glob, io, json, os, re, subprocess, sys, time, urllib.error, urllib.request
+import base64, contextlib, csv, datetime as dt, getpass, glob, io, json, os, re, subprocess, sys, time, urllib.error, urllib.request
 import cluster_status as cs
 from hf_upload import REPO as RESULTS
+from run import EXP, JOBS, done, here
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 RUNS, HUB = ROOT + "/runs", os.environ.get("HF_ENDPOINT", "https://huggingface.co")
@@ -207,6 +208,31 @@ def cluster(now):
     return out, bool(going or first or any(j["ours"] for j in wait)), jobs is not None
 
 
+PARTS = {"lymph-node": "/data/pathology-slide-tiles/data/*/camelyon16/*.parquet", "breast-type": "/data/pathology-slide-tiles/data/*/tcga_brca/*.parquet", "dividing-cells": "/prepared/dividing-cells.part/done/*", "her2-full": "/prepared/her2-full.part/done/*"}
+
+
+def data():
+    """What has arrived, and how many unfinished runs need it."""
+    need, slides, T = {}, {}, ROOT + "/bundle/pathology-slide-tiles/"
+    for e in EXP:
+        if not done(e["name"]):
+            for x in {x for n in [e["name"]] + e["needs"] for k in ("datasets", "models", "sets") for x in JOBS[n].get(k, [])}:
+                need[x] = need.get(x, 0) + 1
+    try:
+        with open(T + "slides.csv", encoding="utf-8") as f:
+            for r in csv.DictReader(f):
+                slides[r["dataset"]] = slides.get(r["dataset"], 0) + (r["status"] == "on Hugging Face")
+    except OSError:
+        pass
+    rows = []
+    for x in sorted(need, key=lambda x: -need[x]):
+        ok = x in here() or os.path.exists(ROOT + "/prepared/%s/index.csv" % x)
+        parts = glob.glob(ROOT + PARTS[x]) if x in PARTS and not ok else []
+        rows.append([x, "ready" if ok else "%d parts so far" % len(parts) if parts else "%d of %d slides" % (len(glob.glob(T + "data/*/%s/*.parquet" % x)), slides[x]) if x in slides else "not yet", need[x]])
+    return ["## The data", "", load(RUNS + "/data.json", {}).get("text", "the first part is on its way") + ".", ""] + table(["Data", "State", "Unfinished runs that need it"], rows) + [
+        "", "The last lines of the download log, India time by the cluster's clock:", "", "```"] + [l[:200] for l in tail(RUNS + "/downloads.log", 12).splitlines()] + ["```", ""]
+
+
 def tail(p, n=40):
     try:
         with open(p, errors="replace") as f:
@@ -240,7 +266,7 @@ def update(first=False):
         page += ["**Step:** %s" % st["text"], ""]
         if st.get("stopped"):
             page += ["```", tail(RUNS + "/go.log", 25), "```", ""]
-    page += lines + ["## Our runs", "", "```"]
+    page += lines + data() + ["## Our runs", "", "```"]
     try:
         p = subprocess.run([sys.executable, ROOT + "/dash.py", "--once"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=60, env=dict(os.environ, PYTHONIOENCODING="utf-8", NAME=NAME))
         page.append("\n".join(p.stdout.decode("utf-8", "replace").rstrip().splitlines()[2:]))
@@ -307,7 +333,7 @@ def wait():
         now, st = clock(), load(RUNS + "/stage.json", {})
         head = ["Pathology training, " + now.astimezone(IST).strftime("%d %b, %I:%M %p") + " India time. Refreshes every 2 minutes until the training starts.",
                 "Ctrl+C or closing this window stops only this view. Page: %s/%s" % (HUB, load(RUNS + "/page_repo.json", {}).get("repo", "")), "", "Step: " + st.get("text", "unknown"), ""]
-        print(("\033[H\033[2J" if sys.stdout.isatty() else "") + "\n".join(head + plain(cluster(now)[0])), flush=True)
+        print(("\033[H\033[2J" if sys.stdout.isatty() else "") + "\n".join(head + plain(cluster(now)[0] + data())), flush=True)
         if mine("-t", "RUNNING"):
             return print("THE TRAINING IS RUNNING. Live view: bash slurm.sh watch", flush=True)
         if st and not st.get("busy") and mine() == []:   # nothing queued and nothing being prepared
