@@ -5,6 +5,11 @@
     python src/full.py trim full-kidney-grade                 after the read runs: keeps 2,000 random tiles of each slide for tuning, deletes the rest
     python src/full.py get full-kidney-grade --repo NAME/REPO   instead of cutting: fetches bundles that src/vm.py cut and src/push.py uploaded
     python src/full.py count                                  what is here
+    python src/full.py list full-kidney-grade-z100            the list of slides for src/vm.py (lists/SET.csv in the bucket)
+
+Other zooms for the kidney grade study, SORCE only, each file beside the 0.5 one with the zoom in its name (full/sorce/<slide>.z100.jpgs):
+full-kidney-grade-z025 (0.25 microns a pixel, 2,000 tiles, each in the middle of a 0.5 tissue tile in the same random order), -z100 and -z200 (1.0 and 2.0,
+every clean tissue tile). The 0.5 sets are cut as before.
 
 Each slide is downloaded, cut and deleted again. It becomes full/<dataset>/<slide>.jpgs, its tiles one after another in random order, and a small .npz
 with where each begins and where it was on the slide. Because the order is random, the first 2,000 are a fair sample. Safe to stop and start again.
@@ -16,6 +21,13 @@ import numpy as np
 
 OUT, KEEP, ROOM = Path("full"), 2000, 60e9      # ROOM: disk space that always stays free
 SETS = {"full-kidney-grade": ("kidney_grade_with_tcga",), "full-kidney": ("kidney_type", "kidney_relapse"), "full-glioma": ("glioma_idh", "glioma_1p19q", "glioma_grade"), "full-lung": ("lung_type", "lung_egfr"), "full-breast": ("breast_type",)}
+ZOOM = {"full-kidney-grade-z025": (.25, 2000), "full-kidney-grade-z100": (1., 0), "full-kidney-grade-z200": (2., 0)}      # microns a pixel, and tiles kept (0: all)
+SETS.update({z: ("kidney_grade",) for z in ZOOM})
+tail = lambda s: "." + s.rsplit("-", 1)[1] if s in ZOOM else ""      # in the file names of a zoom set, so it never meets the 0.5 tiles of the same slide
+def name(s, r):
+    """A slide's place in full/ and in the bundles."""
+    import readers as e
+    return f"{r['dataset']}/{e.Image_ok(r['slide_id'])}{tail(s)}"
 
 
 def put(f, write): write(Path(f"{f}.part")); os.replace(f"{f}.part", f)
@@ -32,12 +44,17 @@ class Tiles:
         return self.b[self.at[i]:self.at[i + 1]].tobytes()
 
 
-def tiles_of(path, name, f, most=0):
-    """Cuts a slide into f. most: stop at this many clean tiles, a random choice; 0 means all of them. Returns tiles kept, tiles with tissue, bytes."""
+def tiles_of(path, name, f, most=0, scale=.5):
+    """Cuts a slide into f. most: stop at this many clean tiles, a random choice; 0 means all of them. Returns tiles kept, tiles with tissue, bytes.
+    scale: microns a pixel. Coarser: tiles on a grid 2 or 4 times wider, with tissue if a quarter of their 0.5 tiles have it. Finer: one tile in the middle of
+    each 0.5 tissue tile, taken in the same random order as the 0.5 ones."""
     import cv2, readers as e
     cv2.setNumThreads(1); f = Path(f); f.parent.mkdir(parents=True, exist_ok=True); at, xy, got = [0], [], {}
     with e.open_slide(path) as s:
-        where, step, mpp = e.tissue_tiles(s, .25); level = s.get_best_level_for_downsample(step / e.TILE * 1.01); n = round(step / s.level_downsamples[level])
+        where, step, mpp = e.tissue_tiles(s, .25)
+        if scale > .5: k = round(scale / .5); c = collections.Counter((x // (k * step) * k * step, y // (k * step) * k * step) for x, y in where.tolist()); where = np.array([q for q, v in sorted(c.items()) if v >= k * k / 4], np.int32); step *= k
+        elif scale < .5: where = where + step // 4; step //= 2
+        level = s.get_best_level_for_downsample(step / e.TILE * 1.01); n = round(step / s.level_downsamples[level])
         order = np.random.default_rng(int(hashlib.sha256(name.encode()).hexdigest()[:8], 16)).permutation(len(where)); side = 6 if n == step else 1; start, end = 0, min(len(where), int(most * 1.05) or len(where))
         while start < end and (not most or len(got) < most):      # a few more than wanted, since some turn out blank or blurred, and then more if that wasn't enough
             blocks = collections.defaultdict(list)                # neighbours are read together, so the slide's own squares are unpacked once
@@ -52,17 +69,17 @@ def tiles_of(path, name, f, most=0):
     if not got: raise ValueError("no clean tiles")
     with open(f"{f}.part", "wb") as o:
         for k in sorted(got)[:most or None]: b, x, y = got[k]; o.write(b); at.append(at[-1] + len(b)); xy.append((x, y))
-    put(f.with_suffix(".npz"), lambda p: np.savez(open(p, "wb"), at=np.array(at, np.int64), xy=np.array(xy, np.int32), step=step, mpp=mpp, found=len(where))); os.replace(f"{f}.part", f); return len(xy), len(where), at[-1]
+    put(f.with_suffix(".npz"), lambda p: np.savez(open(p, "wb"), at=np.array(at, np.int64), xy=np.array(xy, np.int32), step=step, mpp=mpp, found=len(where), scale=scale)); os.replace(f"{f}.part", f); return len(xy), len(where), at[-1]
 
 
 def one(job):
     import readers as e
-    r, room, most = job; f = OUT / r["dataset"] / f"{e.Image_ok(r['slide_id'])}.jpgs"
+    r, room, most, s = job; f = OUT / f"{name(s, r)}.jpgs"
     if f.exists() and f.with_suffix(".npz").exists(): return f.stem, ""
     if shutil.disk_usage(".").free < room: return f.stem, "NoRoom"
     Path("bundle/slides_tmp").mkdir(parents=True, exist_ok=True); d, t0 = Path(tempfile.mkdtemp(dir="bundle/slides_tmp")), time.time()
     try:
-        path, size = e.fetch(r["url"], d); t1, c0 = time.time(), time.process_time(); n, found, b = tiles_of(path, r["slide_id"], f, most)
+        path, size = e.fetch(r["url"], d); t1, c0 = time.time(), time.process_time(); n, found, b = tiles_of(path, r["slide_id"], f, most, ZOOM.get(s, (.5,))[0])
         print(f"{f.stem}: {n} tiles of {found}, {b / 1e6:.0f} MB, slide {size / 1e9:.2f} GB in {t1 - t0:.0f} s, cut in {time.time() - t1:.0f} s, processor {time.process_time() - c0:.0f} s", flush=True); return f.stem, ""
     except Exception as x: print(f"{f.stem}: {type(x).__name__}: {x}"[:300], flush=True); return f.stem, type(x).__name__
     finally: shutil.rmtree(d, ignore_errors=True); Path(f"{f}.part").unlink(missing_ok=True)
@@ -83,7 +100,7 @@ def rows(name):
 def cut(a):
     todo = rows(a.set)[:a.limit]; print(f"{a.set}: {len(todo)} slides", flush=True)
     for t in range(3):
-        with ProcessPoolExecutor(a.workers) as ex: why = dict(ex.map(one, [(r, a.room, a.most) for r in todo]))
+        with ProcessPoolExecutor(a.workers) as ex: why = dict(ex.map(one, [(r, a.room, ZOOM[a.set][1] if a.set in ZOOM else a.most, a.set) for r in todo]))
         bad = {n: w for n, w in why.items() if w}
         if "NoRoom" in bad.values(): raise SystemExit(f"Less than {a.room / 1e9:.0f} GB free, so it stopped. Finished slides are kept. Run the read runs and trim, or free some space, then start it again.")
         if not bad: break
@@ -93,8 +110,7 @@ def cut(a):
 
 def ready(a, todo):
     """Writes the list that tells run.py the set is here."""
-    import readers as e
-    bad = [r["slide_id"] for r in todo if not (OUT / r["dataset"] / f"{e.Image_ok(r['slide_id'])}.jpgs").exists()]
+    bad = [r["slide_id"] for r in todo if not (OUT / f"{name(a.set, r)}.jpgs").exists()]
     if bad: raise SystemExit(f"{len(bad)} of {len(todo)} slides are not here yet, for example {bad[0]}. Run it again: finished ones are skipped.")
     n = collections.Counter(); d = Path("prepared") / a.set; d.mkdir(parents=True, exist_ok=True)
 
@@ -102,7 +118,7 @@ def ready(a, todo):
         with open(p, "w", newline="") as o:
             w = csv.writer(o); w.writerow(["dataset", "slide", "tiles"])
             for r in todo:
-                f = OUT / r["dataset"] / f"{e.Image_ok(r['slide_id'])}.jpgs"
+                f = OUT / f"{name(a.set, r)}.jpgs"
                 if f.exists(): k = len(Tiles(f)); n["slides"] += 1; n["tiles"] += k; w.writerow([r["dataset"], f.stem, k])
     put(d / "index.csv", write); print(a.set, "is ready:", dict(n), flush=True)
 
@@ -138,6 +154,7 @@ def trim(a):
     """Only slides that every model has read in full lose tiles, and only after their saved numbers are counted."""
     from safetensors import safe_open
     saved = kept = 0; import readers as e
+    if a.set in ZOOM: raise SystemExit(f"{a.set} is kept whole")
     for r in rows(a.set):
         f = OUT / r["dataset"] / f"{e.Image_ok(r['slide_id'])}.jpgs"
         if not f.exists(): continue
@@ -150,12 +167,17 @@ def trim(a):
     print(f"{saved / 1e9:.0f} GB freed. {kept} slides unchanged: small, trimmed before, or not read by both models yet")
 
 
+def listing(a):
+    """The list that src/vm.py takes its slides from: gcloud storage cp it to gs://BUCKET/lists/SET.csv."""
+    import sys; w = csv.writer(sys.stdout); w.writerow(["dataset", "slide_id", "url", "gb"]); w.writerows([r["dataset"], r["slide_id"], r["url"], r.get("gb", "")] for r in rows(a.set))
+
+
 def count(a):
     for d in sorted(OUT.glob("*")):
         f = [Tiles(q) for q in sorted(d.glob("*.jpgs"))]; print(f"{d.name}: {len(f)} slides, {sum(len(q.at) - 1 for q in f):,} tiles cut, {sum(map(len, f)):,} here, {sum(q.f.stat().st_size for q in f) / 1e9:.1f} GB")
 
 
 if __name__ == "__main__":
-    p = argparse.ArgumentParser(); p.add_argument("do", choices=["cut", "get", "trim", "count"]); p.add_argument("set", nargs="?", choices=SETS); p.add_argument("--workers", type=int, default=4); p.add_argument("--limit", type=int); p.add_argument("--most", type=int, default=12000, help="clean tiles of each slide, a random choice. 0: all"); p.add_argument("--repo"); p.add_argument("--room", type=float, default=ROOM); a = p.parse_args()
+    p = argparse.ArgumentParser(); p.add_argument("do", choices=["cut", "get", "trim", "count", "list"]); p.add_argument("set", nargs="?", choices=SETS); p.add_argument("--workers", type=int, default=4); p.add_argument("--limit", type=int); p.add_argument("--most", type=int, default=12000, help="clean tiles of each slide, a random choice. 0: all"); p.add_argument("--repo"); p.add_argument("--room", type=float, default=ROOM); a = p.parse_args()
     if a.do != "count" and not a.set: raise SystemExit("Which set? " + ", ".join(SETS))
-    dict(cut=cut, get=get, trim=trim, count=count)[a.do](a)
+    dict(cut=cut, get=get, trim=trim, count=count, list=listing)[a.do](a)

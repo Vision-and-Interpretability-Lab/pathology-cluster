@@ -67,11 +67,12 @@ def waiting_for(x):
 def total(x):
     """How many epochs, heads or parts a run has. None for reading tiles, whose log says it in slides."""
     f = x["flags"].split()
-    return {"tune.py": 60 if "scratch" in f else 20, "outline.py": 40, "train_heads.py": 45, "tiles.py": 60, "crops.py": 5}.get(x["script"])
+    return {"tune.py": 60 if "scratch" in f else 20, "outline.py": 40, "train_heads.py": 45, "tiles.py": 60, "crops.py": 5, "grade_tune.py": 6}.get(x["script"])
 
 
-EPOCHS = ("tune.py", "outline.py", "tiles.py")
-UNIT = {"tune.py": "epoch", "outline.py": "epoch", "tiles.py": "epoch", "crops.py": "fold", "train_heads.py": "head", "embed.py": "slides"}
+EPOCHS = ("tune.py", "outline.py", "tiles.py", "grade_tune.py")
+UNIT = {"tune.py": "epoch", "outline.py": "epoch", "tiles.py": "epoch", "crops.py": "fold", "train_heads.py": "head", "embed.py": "slides",
+        "grade.py": "models", "grade_tune.py": "epoch", "grade_tumour.py": "slides", "grade_nuclei.py": "slides"}
 
 
 def dur(s):

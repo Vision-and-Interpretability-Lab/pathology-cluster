@@ -11,10 +11,20 @@ with open(p + ".part", "w") as f: json.dump(dict(text=sys.argv[2], busy=sys.argv
 os.replace(p + ".part", p)
 P
 }
-queued() { squeue -h -u "$USER" -n "$1" -o "%i|%T|%R" 2>/dev/null; }
-stop() { stage stopped "stopped at: $1. The last lines are below. Fix it, then run the same command again."; exit 1; }
-earlier() {  # an earlier setup or start of this same folder, still running in another window
-  local p; for p in $(pgrep -u "$(id -u)" -f 'setup\.sh|slurm\.sh (setup|gpu|test|start)'); do [ "$(readlink "/proc/$p/cwd")" = "$PWD" ] && return 0; done; return 1
+queued() {  # this folder's jobs of that name. Slurm not answering is not an empty queue: asked 5 times, then the exit code says "unknown"
+  local k; for k in 1 2 3 4 5; do squeue -h -u "$USER" -n "$1" -o "%i|%T|%R" 2>/dev/null && return 0; sleep 30; done; return 2
+}
+stop() { stage stopped "stopped at: $1. The last lines are below. Fix it, then run the same command again."; exit "${2:-1}"; }   # 1: training stopped for all runs. 3: all done, only single runs were given up
+earlier() {  # an earlier setup or start of this same folder, still running in another window. Not the downloads and cutting of a data part, which take hours
+  local p; for p in $(pgrep -u "$(id -u)" -f 'setup\.sh|slurm\.sh (setup|gpu|test|start)'); do
+    [ "$(readlink "/proc/$p/cwd")" = "$PWD" ] && ! tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -Eq 'setup\.sh (data|more|slides|grade)' && return 0
+  done; return 1
+}
+olddata() {  # the data part of an earlier worker of this folder, still at work after its worker has ended. Older code gave it no lock, so it is known by having none open
+  local p; for p in $(pgrep -u "$(id -u)" -f 'go\.sh'); do
+    [ "$p" != $$ ] && [ "$p" != "$BASHPID" ] && [ "$(readlink "/proc/$p/cwd")" = "$PWD" ] && tr '\0' '\n' < "/proc/$p/environ" 2>/dev/null | grep -qx GO_STEP=work || continue
+    ls -l "/proc/$p/fd" 2>/dev/null | grep -q 'runs/go\.lock\|runs/data\.lock' || return 0
+  done; return 1
 }
 idle() { local q; q="$(squeue -h -u "$USER" -n "$NAME" -o %i 2>/dev/null)" && [ -z "$q" ]; }   # false as well when Slurm doesn't answer
 again() {  # what to show, how many tries (0: until it works), command. What has been downloaded stays. Every line goes into runs/downloads.log with the time
@@ -26,13 +36,15 @@ again() {  # what to show, how many tries (0: until it works), command. What has
     pause=$((k < 6 ? 5 : 30)); stage busy "$what: try $k failed, it starts again by itself in $pause minutes. Why: $(grep -v ' === ' runs/downloads.log | tail -n 1 | cut -c1-200)"; sleep $((pause * 60))
   done
 }
-data() {  # everything else, part by part, while the first runs are trained. Goes on until all of it is here
+data() {  # everything else, part by part, while the first runs are trained. Goes on until all of it is here. One at a time, and not beside an earlier one without a lock
   local SET NEED LEFT ABOUT=data; export ABOUT; . ./env.sh
+  exec 7> runs/data.lock; flock -n 7 || { stage busy "another worker's downloads are still going on, waiting for them"; flock 7; }
+  while olddata; do stage busy "an earlier worker's downloads are still going on, waiting for them"; sleep 300; done
   again "downloading the other slides and models, about 25 GB" 0 bash setup.sh data   # the tumour map is made from all slides, so the pictures come after them
   while :; do
     LEFT=
     again "downloading and preparing the pictures for the outline, cell, tumour map and HER2 runs, about 20 GB" 1 bash setup.sh more || LEFT="some pictures"
-    NEED=" $("$PY" run.py --sets "$@") "
+    NEED=" $("$PY" run.py --sets "$@") " || { NEED=; LEFT="${LEFT:+$LEFT, }the list of sets (run.py did not answer)"; }   # not known is not "nothing missing"
     for SET in dividing-cells prostate-crowd lymph-node breast-type breast-grade her2-full; do   # one set not working out must not hold up the others
       [[ "$NEED" == *" $SET "* ]] || continue
       again "cutting the public slides for $SET into tiles, which takes hours" 1 bash setup.sh slides $SET || LEFT="$LEFT${LEFT:+, }$SET"
@@ -43,16 +55,18 @@ data() {  # everything else, part by part, while the first runs are trained. Goe
   stage done "everything is here"
 }
 if [ "$GO_STEP" = work ]; then
-  exec 9> runs/go.lock; flock -n 9 || exit 0
+  exec 9> runs/go.lock; flock -n 9 || exit 4   # 4: another worker is at work
   while earlier; do stage busy "an earlier command in this folder is still installing or starting something, waiting for it"; sleep 20; done
-  [ -n "$(queued "$NAME")" ] || again "installing, and downloading what the first runs need: SORCE and H-optimus-0, 6 GB" 0 env DATA=first bash setup.sh 9>&-
+  if [ -z "$PATHOLOGY_PYTHON" ] && [ ! -f env/installed ] || { Q="$(queued "$NAME")" && [ -z "$Q" ] && ! olddata; }; then   # not while jobs may run, nor beside an earlier worker's downloads
+    again "installing, and downloading what the first runs need: SORCE and H-optimus-0, 6 GB" 0 env DATA=first bash setup.sh 9>&-
+  fi
   data "$@" 9>&- & REST=$!
   unset HF_READ_TOKEN   # only the downloads need it, and Slurm would keep a copy
   . ./env.sh; READY= BAD=0 SAME=0 MARK= SENT=
   while :; do   # stays until every run is finished: runs join as their data arrives, and new jobs follow when the first three are used up
     [ -z "$READY" ] || [ ! -s runs/STOPPED ] || stop "training: the first runs all failed"
     kill -0 $REST 2>/dev/null; GOING=$?
-    NOW="$("$PY" run.py --ready "$@")"
+    NOW="$("$PY" run.py --ready "$@")" || { sleep 60; continue; }   # run.py did not answer: not known, asked again
     if [ "$NOW" != "$READY" ] || idle; then
       if [ "$NOW" = "$READY" ] && [ -n "$SENT" ]; then   # the jobs have ended. Did they get anywhere?
         WAS="$MARK"; MARK="$(cat runs/*/log.jsonl 2>/dev/null | wc -l) $(ls runs/*/DONE 2>/dev/null | wc -l)"; SENT=
@@ -63,8 +77,8 @@ if [ "$GO_STEP" = work ]; then
       if grep -q "Nothing to run" runs/start.txt; then
         if [ $GOING != 0 ]; then
           [ ! -f runs/.hf/config.json ] || again "all training has ended, sending the last results to Hugging Face" 0 "$PY" hf_upload.py all
-          FAILED="$("$PY" run.py --failed "$@")"
-          [ -z "$FAILED" ] || stop "the end. Everything else is finished, but these runs failed 3 times or need one that did: $FAILED"
+          FAILED="$("$PY" run.py --failed "$@")" || { sleep 60; continue; }
+          [ -z "$FAILED" ] || stop "the end. Everything else is finished, but these runs failed 3 times or need one that did: $FAILED" 3
           stage done "all of these runs are finished"; exit 0
         fi
       elif [ $RC != 0 ]; then   # Slurm may be busy or down for a while
@@ -83,9 +97,14 @@ ask_hub() {  # page.py check or check-limited. A bad moment at Hugging Face (75)
 }
 python3 -c 1 2>/dev/null || { echo "No python3 on this machine."; exit 1; }
 if [ ! -f bundle/checked.json ] && [ $(( $(df -Pk . | awk 'NR==2 {print $4}') + $(du -sk bundle env 2>/dev/null | awk '{s += $1} END {print s + 0}') )) -lt 110000000 ]; then df -h .; echo "STOPPED: less than 110 GB free here."; exit 1; fi
-# A folder that an older version of this code has used. Its downloads, packages and saved tile numbers are kept. Its work is stopped and its results are
-# set aside, because they come from the old patient split. Only this folder's own processes and jobs are touched.
+# A folder that an older version of this code has used, with the old patient split. Its downloads, packages and saved tile numbers are kept. Its work is stopped and its
+# results are set aside. Only this folder's own processes and jobs are touched, and only when asked for: MOVE_SPLIT=yes bash slurm.sh go 8 all. A new folder just starts.
 SPLIT=2
+if [ ! -e runs/go.log ] && [ ! -e runs/queue.log ] && [ ! -e prepared ] && [ ! -e features ]; then echo $SPLIT > runs/split; fi
+if [ "$(cat runs/split 2>/dev/null)" != $SPLIT ] && [ "$MOVE_SPLIT" != yes ]; then
+  echo "STOPPED, nothing was changed: this folder was used before and its runs/split says '$(cat runs/split 2>/dev/null || echo nothing)', not $SPLIT."
+  echo "Moving it to the new patient split stops this folder's work and jobs and sets its results aside. Only if that is wanted: MOVE_SPLIT=yes bash slurm.sh go $N $*"; exit 1
+fi
 if [ "$(cat runs/split 2>/dev/null)" != $SPLIT ]; then
   for p in $(pgrep -u "$(id -u)" -f 'go\.sh|setup\.sh|get_data\.py|prep\.py|cut\.py|page\.py|hf_upload\.py|pip install'); do
     [ "$p" = $$ ] || [ "$p" = $PPID ] || [ "$(readlink "/proc/$p/cwd")" != "$PWD" ] || kill "$p" 2>/dev/null
@@ -130,13 +149,10 @@ else
 fi
 rm -f runs/check.txt
 echo "=== $(date) go $N $*" >> runs/go.log
-if [ -z "$(queued "$NAME")" ]; then   # before any training is queued, this go takes over from an earlier one. Downloads go on where they were
-  for p in $(pgrep -u "$(id -u)" -f 'go\.sh'); do
-    [ "$(readlink "/proc/$p/cwd")" = "$PWD" ] && tr '\0' '\n' < "/proc/$p/environ" 2>/dev/null | grep -qx GO_STEP=work && kill -- "-$(ps -o pgid= -p "$p" | tr -d ' ')" 2>/dev/null
-  done; flock -w 20 runs/go.lock true
-fi
+# An earlier go that is still at work is never stopped or signalled: it goes on, and grade.sh starts a new worker once it has ended
 ( flock -n 9 && stage busy "starting" ) 9> runs/go.lock   # not if an earlier go is still at work
 GO_STEP=work nohup setsid bash go.sh "$N" "$@" >> runs/go.log 2>&1 < /dev/null &
+nohup setsid bash grade.sh "$N" "$@" >> runs/grade.log 2>&1 < /dev/null &   # the tiles of src/full.py, the slide sets still missing, and a new worker whenever none is left. Its own lock
 unset HF_READ_TOKEN
 bash slurm.sh page quiet
 echo "Follow it here, you can close this window: $LINK"

@@ -16,7 +16,6 @@ from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 import cv2, numpy as np, openslide, pyarrow as pa, pyarrow.parquet as pq, shapely
 from PIL import Image
-import fair
 from shapely.geometry import Polygon
 from shapely.ops import unary_union
 
@@ -99,7 +98,7 @@ def one(r):
     cv2.setNumThreads(1); dest = DATA / r["split"] / r["dataset"] / f"{r['slide']}.parquet"
     if dest.exists(): return r["slide"], ""
     if shutil.disk_usage(".").free < ROOM: return r["slide"], "NoRoom"
-    tmp = Path(tempfile.mkdtemp(dir="bundle/slides_tmp")); t0 = time.time()
+    tmp = Path(tempfile.mkdtemp(dir=os.environ["CUT_TMP"])); t0 = time.time()
     try:
         path = tmp / f"slide{r['ending']}"; fetch(r["url"], path, r["md5"]); t1 = time.time()
         with openslide.OpenSlide(str(path)) as s:
@@ -133,6 +132,7 @@ def lymph():
 
 
 def breast():
+    import fair                                                  # here, so that cutting alone does not need PyTorch
     want = {"op": "and", "content": [{"op": "in", "content": {"field": f, "value": [v]}} for f, v in (("cases.project.project_id", "TCGA-BRCA"), ("data_format", "SVS"), ("experimental_strategy", "Diagnostic Slide"), ("access", "open"))]}
     q = urllib.parse.urlencode(dict(filters=json.dumps(want), size=5000, fields="file_id,file_name,md5sum,cases.submitter_id,cases.diagnoses.primary_diagnosis")); d = json.loads(get(f"{GDC}files?{q}"))["data"]["hits"]; best = {}
     for h in sorted(d, key=lambda h: h["file_name"]):
@@ -148,7 +148,7 @@ def cells(r):
     """One MIDOG++ picture. Keeps the 512 pixel windows that hold a marked cell, and as many without one. Each mark becomes a round spot."""
     out = Path("prepared/dividing-cells.part"); done = out / "done" / f"{r['name']}.json"
     if done.exists(): return r["name"], ""
-    tmp = Path(tempfile.mkdtemp(dir="bundle/slides_tmp"))
+    tmp = Path(tempfile.mkdtemp(dir=os.environ["CUT_TMP"]))
     try:
         fetch(r["url"], tmp / "a.tiff", r["md5"]); im = np.asarray(Image.open(tmp / "a.tiff").convert("RGB")); m = np.zeros(im.shape[:2], np.uint8)
         for kind, value in ((2, 2), (1, 1)):                     # dividing cells last, so a look-alike never covers one
@@ -217,7 +217,7 @@ def breast_grade(out):
     """Grade 1, 2 or 3 of the ductal TCGA breast cancers, from hospital reports that Ping and others collected. Uses the tiles of breast-type. Two
     questions: the three grades, and grade 3 against the rest, since grade 1 is rare."""
     import xlrd
-    if not Path("tasks/breast_type.csv").exists(): raise SystemExit("breast-type has to be ready first")
+    if not Path("prepared/breast-type/index.csv").exists(): raise SystemExit("breast-type has to be ready first")      # its table is written before its index, so only the index says it is finished
     s = xlrd.open_workbook(file_contents=checked(*PING)).sheet_by_index(0); rows = [[str(v).strip() for v in s.row_values(i)] for i in range(s.nrows)]; top = next(i for i, r in enumerate(rows) if "CASE ID" in [v.upper() for v in r]); head = [v.lower() for v in rows[top]]; who, g = head.index("case id"), head.index("overall grade"); grade = {}
     for r in rows[top + 1:]:
         if r[who].startswith("TCGA-") and r[g] and float(r[g]) in (1, 2, 3): grade[r[who][:12]] = int(float(r[g]))
@@ -283,11 +283,15 @@ def her2(a, tmp):
 
 def main():
     p = argparse.ArgumentParser(); p.add_argument("set", choices=["dividing-cells", "prostate-crowd", "lymph-node", "breast-type", "breast-grade", "her2-full"]); p.add_argument("--workers", type=int, default=4); p.add_argument("--only", help="slides to try, by name"); a = p.parse_args(); out = Path("prepared") / a.set
+    if os.environ.get("CUT_LOCKED") != a.set:                    # setup.sh holds this set's lock already. Called by hand: the same lock, so no two cut one set
+        import fcntl; global LOCK; os.makedirs("runs", exist_ok=True); LOCK = open(f"runs/slides-{a.set}.lock", "w")
+        try: fcntl.flock(LOCK, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError: raise SystemExit(f"{a.set} is being cut by another worker")
     if (out / "index.csv").exists(): return print(a.set, "is ready")
     if a.set == "breast-grade": return breast_grade(out)
     need = {"her2-full": 30, "lymph-node": 90, "breast-type": 25, "dividing-cells": 25, "prostate-crowd": 45}[a.set]; free = shutil.disk_usage(".").free / 1e9
     if free < need and not a.only: raise SystemExit(f"{a.set} needs {need} GB free, and {free:.0f} are.")
-    shutil.rmtree("bundle/slides_tmp", ignore_errors=True); os.makedirs("bundle/slides_tmp"); tmp = Path("prepared") / f"{a.set}.part"
+    os.environ["CUT_TMP"] = f"bundle/slides_tmp-{a.set}"; shutil.rmtree(os.environ["CUT_TMP"], ignore_errors=True); os.makedirs(os.environ["CUT_TMP"]); tmp = Path("prepared") / f"{a.set}.part"
     if a.set == "dividing-cells": return dividing_cells(a, tmp)
     if a.set == "prostate-crowd": return prostate_crowd(a, tmp)
     if a.set == "her2-full": return her2(a, tmp)

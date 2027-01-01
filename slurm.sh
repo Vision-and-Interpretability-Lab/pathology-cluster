@@ -60,7 +60,6 @@ case "${1:-}" in
   go)    export NAME PART TIME; exec bash go.sh "${@:2}" ;;
   page)  [ -f runs/page_repo.json ] || { echo "No page yet. Start with: bash slurm.sh go 8 all"; exit 1; }
          [ -f .hf_page_token ] || ask_key || exit 1
-         for p in $(pgrep -u "$(id -u)" -f 'page\.py loop'); do [ "$(readlink "/proc/$p/cwd")" != "$PWD" ] || { kill "$p"; sleep 1; }; done   # this folder's old updater may hold an old key
          export NAME PART; nohup setsid python3 page.py loop >> runs/page.log 2>&1 < /dev/null &
          [ "${2:-}" = quiet ] || echo "The page is being kept up to date. Log: runs/page.log" ;;
   wait)  export NAME PART; python3 page.py wait || exit 1; sleep 3; exec python3 dash.py ;;

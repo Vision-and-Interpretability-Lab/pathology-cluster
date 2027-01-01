@@ -9,7 +9,7 @@ import argparse, csv, hashlib, io, json, os, shutil, time
 from pathlib import Path
 os.environ.setdefault("HF_XET_HIGH_PERFORMANCE", "1")
 from huggingface_hub import HfApi
-import readers as e
+from full import name
 from vm import Bucket, Folder
 
 
@@ -23,7 +23,7 @@ def sha(f):
 def main():
     p = argparse.ArgumentParser(); p.add_argument("--set", required=True); p.add_argument("--store", required=True); p.add_argument("--repo", required=True); p.add_argument("--work", default="push"); p.add_argument("--at-once", type=int, default=8); p.add_argument("--until-done", action="store_true"); a = p.parse_args()
     S = Bucket(a.store) if a.store.startswith("gs://") else Folder(a.store); api = HfApi(token=os.environ["HF_TOKEN"]); kw = dict(repo_id=a.repo, repo_type="dataset"); tmp = Path(a.work)
-    want = {f"{r['dataset']}/{e.Image_ok(r['slide_id'])}" for r in csv.DictReader(io.StringIO(S.read(f"lists/{a.set}.csv").decode()))}; quiet = time.time(); gb = 0.; t0 = time.time()
+    want = {name(a.set, r) for r in csv.DictReader(io.StringIO(S.read(f"lists/{a.set}.csv").decode()))}; quiet = time.time(); gb = 0.; t0 = time.time()
     while True:
         there = {x.path: (x.size, x.lfs.sha256 if getattr(x, "lfs", None) else None) for x in api.list_repo_tree(**kw, path_in_repo="", recursive=True) if getattr(x, "size", None) is not None}
         names = sorted(n for n in S.names(f"bundles/{a.set}/") if n.endswith(".json")); new = [n for n in names if n not in there][:a.at_once]

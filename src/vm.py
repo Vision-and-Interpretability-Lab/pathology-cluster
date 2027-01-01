@@ -11,7 +11,7 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 import requests
 import readers as e
-from full import tiles_of
+from full import ZOOM, name, tiles_of
 
 STALE = 2.5 * 3600      # a slide that someone took this long ago without delivering is free again
 
@@ -90,9 +90,9 @@ def side_by_side(rows):
     return [x[3] for x in sorted(out, key=lambda x: x[:3])]
 
 
-def cut(path, r, d, most):
+def cut(path, r, d, most, s):
     t, c = time.time(), time.process_time()
-    try: n, found, b = tiles_of(path, r["slide_id"], Path(d) / "out" / r["dataset"] / f"{e.Image_ok(r['slide_id'])}.jpgs", most); return dict(tiles=n, found=found, bytes=b, sec=round(time.time() - t), cpu=round(time.process_time() - c))
+    try: n, found, b = tiles_of(path, r["slide_id"], Path(d) / "out" / f"{name(s, r)}.jpgs", ZOOM[s][1] if s in ZOOM else most, ZOOM.get(s, (.5,))[0]); return dict(tiles=n, found=found, bytes=b, sec=round(time.time() - t), cpu=round(time.process_time() - c))
     except Exception as x: return dict(why=f"{type(x).__name__}: {x}"[:300])
 
 
@@ -100,7 +100,7 @@ def main():
     p = argparse.ArgumentParser(); p.add_argument("--set", required=True); p.add_argument("--store", required=True); p.add_argument("--down", type=int, default=4, help="slides arriving at once"); p.add_argument("--slow", type=int, default=2, help="of those, at most this many from an archive's own server, so that the fast Amazon ones don't wait for it"); p.add_argument("--pieces", type=int, default=4); p.add_argument("--workers", type=int, default=os.cpu_count())
     p.add_argument("--most", type=int, default=12000); p.add_argument("--bundle", type=float, default=4e9); p.add_argument("--work", default="work"); p.add_argument("--room", type=float, default=30e9); p.add_argument("--limit", type=int); a = p.parse_args()
     S = Bucket(a.store) if a.store.startswith("gs://") else Folder(a.store); me = f"{socket.gethostname()}-{os.getpid()}"; work = Path(a.work); shutil.rmtree(work, ignore_errors=True); work.mkdir(parents=True)
-    R = {f"{r['dataset']}/{e.Image_ok(r['slide_id'])}": r for r in side_by_side(list(csv.DictReader(io.StringIO(S.read(f"lists/{a.set}.csv").decode()))))}; R = dict(list(R.items())[:a.limit])
+    R = {name(a.set, r): r for r in side_by_side(list(csv.DictReader(io.StringIO(S.read(f"lists/{a.set}.csv").decode()))))}; R = dict(list(R.items())[:a.limit])
     lock, seen = threading.Lock(), {}; stat = dict(machine=me, set=a.set, got=0, got_gb=0., cut=0, tiles=0, sent=0, sent_gb=0., cpu=0, failed={}, began=time.time(), end=False); ready, packed = queue.Queue(a.workers), queue.Queue(); claim = lambda k: f"claims/{a.set}/{k}"
 
     def delivered():
@@ -183,7 +183,7 @@ def main():
             while any(t.is_alive() for t in left) or not ready.empty():
                 try: k, path, d = ready.get(timeout=2)
                 except queue.Empty: continue
-                free.acquire(); j = ex.submit(cut, path, R[k], d, a.most); jobs.append(j)
+                free.acquire(); j = ex.submit(cut, path, R[k], d, a.most, a.set); jobs.append(j)
 
                 def over(j, k=k, d=d, path=path):
                     free.release(); g = dict(why=f"{type(j.exception()).__name__}") if j.exception() else j.result()

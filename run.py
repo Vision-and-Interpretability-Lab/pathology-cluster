@@ -8,9 +8,11 @@ repeated. A run with "needs" waits for those runs, and is given up if one of the
     python run.py --sets NAME ...       the picture sets and other data these runs still need
     python run.py --ready NAME ...      the runs whose data is here
     python run.py --failed NAME ...     the runs that were given up
+    python run.py --left NAME ...       the runs that are neither finished nor given up
+    python run.py --todo NAME ...       the runs whose data is here and that are neither finished nor given up
 Data may still be arriving while a job trains: new runs join the job as `slurm.sh start` adds them.
 """
-import glob, hashlib, json, os, platform, shutil, subprocess, sys, threading, time, urllib.error, urllib.request
+import glob, hashlib, json, os, platform, re, shutil, subprocess, sys, threading, time, urllib.error, urllib.request
 try:
     import fcntl
 except ImportError:   # Windows
@@ -30,17 +32,45 @@ mutex, running, given_up, told, good = threading.Lock(), {}, set(), set(), set()
 seen, pids, began, SPARE = {}, {}, {}, 2   # GiB left free on every GPU
 mutex_table = threading.Lock()
 done = lambda n: os.path.exists(f"{RUNS}/{n}/DONE")
-CODE = hashlib.sha1(b"".join(open(f, "rb").read() for f in sorted(glob.glob(f"{ROOT}/src/*.py")))).hexdigest()
+GRADE = "grade-study"   # these and the extra runs come after the 168 first ones, see later(), chosen() and take()
+# Up to mrudduni's fbb1033 a failure was counted against all of src/ together. For each commit the cluster may have run (7aed05c, acc4d08, 614b5fe, fbb1033): that
+# hash, and the first 12 digits of the SHA-1 of each first run's script then. A run whose script is still the same keeps its count, whatever else changed in src/ since
+OLD = {
+    "9cd60eee54e10dcb623021aa5c26984d40420cdd": {"crops.py": "2086ba01ba53", "embed.py": "e3463fa80eca", "outline.py": "45179d78c22a", "tiles.py": "96af36516143", "train_heads.py": "4b4ddf7173e9", "tune.py": "65ec39f35f34"},
+    "c7e911fec06f7aec6b5d342412969eb3ef37bfec": {"crops.py": "2086ba01ba53", "embed.py": "e3463fa80eca", "outline.py": "45179d78c22a", "tiles.py": "96af36516143", "train_heads.py": "4b4ddf7173e9", "tune.py": "65ec39f35f34"},
+    "ec02beb0aa2e5f0cd7be2f6f99550521dc53c5a6": {"crops.py": "2086ba01ba53", "embed.py": "a4922bf8d259", "outline.py": "45179d78c22a", "tiles.py": "96af36516143", "train_heads.py": "dc7148e97074", "tune.py": "4d7fc9dc06cb"},
+    "8c28f7fed94230786c85d5eae07443070ace6ff7": {"crops.py": "2086ba01ba53", "embed.py": "a4922bf8d259", "outline.py": "45179d78c22a", "tiles.py": "96af36516143", "train_heads.py": "dc7148e97074", "tune.py": "4d7fc9dc06cb"},
+}
+
+
+def uses(script, seen=None):
+    """The files of src/ that a script reads in, itself included."""
+    seen = set() if seen is None else seen
+    if script in seen or not os.path.exists(f"{ROOT}/src/{script}"):
+        return seen
+    seen.add(script)
+    for m in re.finditer(r"^[ \t]*(?:from[ \t]+(\w+)[ \t]+import|import[ \t]+([\w., \t]+))", open(f"{ROOT}/src/{script}").read(), re.M):
+        for name in [m.group(1)] if m.group(1) else [q.split()[0].split(".")[0] for q in m.group(2).split(",") if q.strip()]:
+            uses(name + ".py", seen)
+    return seen
+
+
+def code(n, seen={}):
+    """The hash of the files this run's script uses, so new files elsewhere in src/ don't reset its count of failures."""
+    s = JOBS[n]["script"]
+    if s not in seen:
+        seen[s] = hashlib.sha1(b"".join(open(f"{ROOT}/src/{f}", "rb").read() for f in sorted(uses(s)))).hexdigest()
+    return seen[s]
 
 
 def tries(n, now=None):
-    """How often this run has failed with this code, over all jobs. New code starts from 0. now: write it down."""
+    """How often this run has failed with this code, over all jobs. Changed code starts from 0. now: write it down."""
     p = f"{RUNS}/{n}/fails.json"
     if now is not None:
-        json.dump(dict(code=CODE, n=now), open(p, "w"))
+        json.dump(dict(code=code(n), n=now), open(p, "w"))
     try:
         d = json.load(open(p))
-        return d["n"] if d["code"] == CODE else 0
+        return d["n"] if d["code"] == code(n) or d["code"] in OLD and OLD[d["code"]].get(JOBS[n]["script"]) == hashlib.sha1(open(f"{ROOT}/src/{JOBS[n]['script']}", "rb").read()).hexdigest()[:12] else 0
     except (OSError, ValueError, KeyError):
         return 0
 
@@ -51,9 +81,21 @@ def dead(n):
 
 
 def chosen(names):
-    """Runs of these names and groups: those that others need first, then the long ones, so no GPU is left alone with a long run at the end."""
+    """Runs of these names and groups: the 168 first runs before the later ones (the `extra` runs of the 12,000 tiles and the grade study), then those that others need
+    first, then the long ones, so no GPU is left alone with a long run at the end. Among the first runs only first runs count as needing one, so no later run moves one forward."""
     out = [e["name"] for n in names for e in EXP if n in (e["name"], e["group"]) or n == "all" and not e.get("extra")]
-    return sorted(dict.fromkeys(out), key=lambda n: (not any(n in JOBS[m]["needs"] for m in out), -JOBS[n].get("long", 0)))
+    for n in out: out += [g for g in JOBS[n]["needs"] if g not in out]      # and what those need: `all` leaves the extra runs out, but the grade study needs some of them
+    return sorted(dict.fromkeys(out), key=lambda n: (later(n), not any(n in JOBS[m]["needs"] for m in out if later(m) == later(n)), -JOBS[n].get("long", 0)))
+
+
+def later(n):
+    """A run that waits for the 168 first ones: the extra runs and the grade study."""
+    return bool(JOBS[n].get("extra")) or JOBS[n]["group"] == GRADE
+
+
+def older_left(names):
+    """First runs among these that are ready, or running, and neither finished nor given up. While there is one, no later run is planned."""
+    return [n for n in chosen(names) if not later(n) and not done(n) and not dead(n) and ready(n)]
 
 
 def wanted(do):
@@ -210,8 +252,9 @@ def take(names, gpu, gib, fails):
         return None
     with mutex:
         here = [m for g, m in running.values() if g == gpu]
+        first = any(not later(m) and m not in given_up and not done(m) and (m not in running or running[m][0] == gpu) for m in names)   # a first run waits, or runs on this GPU
         for n in names:
-            if n in running or n in given_up or done(n) or waits(n, names):
+            if n in running or n in given_up or done(n) or later(n) and first or waits(n, names):
                 continue
             need = JOBS[n].get("gib", 1e9) * 1.5 ** fails.get(n, 0)   # one that failed may have run out of memory: give it more room
             if here and sum(here) + need > gib - SPARE or running and JOBS[n].get("ram", 8) > ram() - 16:   # too much ordinary memory ends the whole job, so that counts on an empty GPU too
@@ -434,7 +477,11 @@ def plan(names):
     if wrong or not names:
         sys.exit((f"No run called {', '.join(wrong)}. " if wrong else "Say which runs. ") + "Groups:\n  " + "\n  ".join(groups) + "\nNames:\n  " + "\n  ".join(JOBS))
     go, unchecked, can = [], False, {n for n in chosen(names) if ready(n)}   # asked once: data may arrive while this runs
+    first = older_left(names)
     for n in chosen(names):
+        if first and later(n) and not done(n):
+            note(f"  LATER  {n:<36} waits until the {len(first)} first runs that are ready are finished")
+            continue
         if not done(n) and n not in can:
             note(f"  LATER  {n:<36} waits for data: {', '.join(unprepared(n) or JOBS[n]['needs'])}")
             continue
@@ -469,6 +516,10 @@ if __name__ == "__main__":
         sys.exit(print(" ".join(n for n in chosen(sys.argv[2:]) if ready(n))))
     if sys.argv[1:2] == ["--failed"]:
         sys.exit(print(", ".join(n for n in chosen(sys.argv[2:]) if dead(n))))
+    if sys.argv[1:2] == ["--left"]:
+        sys.exit(print(" ".join(n for n in chosen(sys.argv[2:]) if not done(n) and not dead(n))))
+    if sys.argv[1:2] == ["--todo"]:
+        sys.exit(print(" ".join(n for n in chosen(sys.argv[2:]) if ready(n) and not done(n) and not dead(n))))
     if sys.argv[1:2] == ["--plan"]:
         plan(sys.argv[2:])
         sys.exit()

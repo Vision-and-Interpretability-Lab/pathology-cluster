@@ -3627,5 +3627,630 @@
    "full-kidney-grade"
   ],
   "extra": true
+ },
+ {
+  "name": "grade-read-100-1",
+  "group": "grade-study",
+  "about": "H-optimus-0 reads the SORCE tiles from src/full.py at 1.0 microns a pixel, part 1 of 2",
+  "script": "embed.py",
+  "flags": "--model h-optimus-0 --weights bundle/models/h-optimus-0 --full full-kidney-grade-z100 --part 1/2",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "sets": [
+   "full-kidney-grade-z100"
+  ],
+  "gib": 20,
+  "ram": 24,
+  "long": -1
+ },
+ {
+  "name": "grade-read-100-2",
+  "group": "grade-study",
+  "about": "H-optimus-0 reads the SORCE tiles from src/full.py at 1.0 microns a pixel, part 2 of 2",
+  "script": "embed.py",
+  "flags": "--model h-optimus-0 --weights bundle/models/h-optimus-0 --full full-kidney-grade-z100 --part 2/2",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "sets": [
+   "full-kidney-grade-z100"
+  ],
+  "gib": 20,
+  "ram": 24,
+  "long": -1
+ },
+ {
+  "name": "grade-read-200",
+  "group": "grade-study",
+  "about": "H-optimus-0 reads the SORCE tiles from src/full.py at 2.0 microns a pixel",
+  "script": "embed.py",
+  "flags": "--model h-optimus-0 --weights bundle/models/h-optimus-0 --full full-kidney-grade-z200 --part 1/1",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "sets": [
+   "full-kidney-grade-z200"
+  ],
+  "gib": 20,
+  "ram": 24,
+  "long": -1
+ },
+ {
+  "name": "grade-read-025",
+  "group": "grade-study",
+  "about": "H-optimus-0 reads the SORCE tiles from src/full.py at 0.25 microns a pixel",
+  "script": "embed.py",
+  "flags": "--model h-optimus-0 --weights bundle/models/h-optimus-0 --full full-kidney-grade-z025 --part 1/1",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "sets": [
+   "full-kidney-grade-z025"
+  ],
+  "gib": 20,
+  "ram": 24,
+  "long": -1
+ },
+ {
+  "name": "grade-tumour",
+  "group": "grade-study",
+  "about": "Tumour score for every new SORCE tile, from our tumour map",
+  "script": "grade_tumour.py",
+  "flags": "--task kidney_grade",
+  "needs": [
+   "tumour-map",
+   "full-read-hoptimus-kidney-grade-1",
+   "full-read-hoptimus-kidney-grade-2",
+   "full-read-hoptimus-kidney-grade-3",
+   "full-read-hoptimus-kidney-grade-4",
+   "full-read-hoptimus-kidney-grade-5",
+   "full-read-hoptimus-kidney-grade-6",
+   "full-read-hoptimus-kidney-grade-7",
+   "full-read-hoptimus-kidney-grade-8",
+   "grade-read-100-1",
+   "grade-read-100-2",
+   "grade-read-200",
+   "grade-read-025"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 4,
+  "ram": 16,
+  "long": -1
+ },
+ {
+  "name": "grade-nuclei",
+  "group": "grade-study",
+  "about": "Nuclei and nucleoli measured on tumour tiles at 0.25 microns a pixel, with pictures to check",
+  "script": "grade_nuclei.py",
+  "flags": "--task kidney_grade",
+  "needs": [
+   "grade-tumour"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 1,
+  "ram": 24,
+  "long": -1
+ },
+ {
+  "name": "grade-a0-today",
+  "group": "grade-study",
+  "about": "Today's 270 tiles, attention head: what the others have to beat",
+  "script": "grade.py",
+  "flags": "--task kidney_grade --arm today",
+  "needs": [
+   "read-hoptimus-kidney"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 6,
+  "ram": 12,
+  "long": -1
+ },
+ {
+  "name": "grade-a2-025",
+  "group": "grade-study",
+  "about": "2,000 tiles at 0.25 microns",
+  "script": "grade.py",
+  "flags": "--task kidney_grade --arm z025",
+  "needs": [
+   "grade-read-025"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 12,
+  "ram": 20,
+  "long": -1
+ },
+ {
+  "name": "grade-a2-050",
+  "group": "grade-study",
+  "about": "2,000 tiles at 0.5 microns, at the same places as those at 0.25",
+  "script": "grade.py",
+  "flags": "--task kidney_grade --arm z050",
+  "needs": [
+   "full-read-hoptimus-kidney-grade-1",
+   "full-read-hoptimus-kidney-grade-2",
+   "full-read-hoptimus-kidney-grade-3",
+   "full-read-hoptimus-kidney-grade-4",
+   "full-read-hoptimus-kidney-grade-5",
+   "full-read-hoptimus-kidney-grade-6",
+   "full-read-hoptimus-kidney-grade-7",
+   "full-read-hoptimus-kidney-grade-8"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 12,
+  "ram": 20,
+  "long": -1
+ },
+ {
+  "name": "grade-a2-100",
+  "group": "grade-study",
+  "about": "All tiles at 1.0 micron",
+  "script": "grade.py",
+  "flags": "--task kidney_grade --arm z100",
+  "needs": [
+   "grade-read-100-1",
+   "grade-read-100-2"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 24,
+  "ram": 24,
+  "long": -1
+ },
+ {
+  "name": "grade-a2-200",
+  "group": "grade-study",
+  "about": "All tiles at 2.0 microns",
+  "script": "grade.py",
+  "flags": "--task kidney_grade --arm z200",
+  "needs": [
+   "grade-read-200"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 12,
+  "ram": 16,
+  "long": -1
+ },
+ {
+  "name": "grade-a2-both",
+  "group": "grade-study",
+  "about": "2,000 tiles at 0.5 and all at 1.0 micron together",
+  "script": "grade.py",
+  "flags": "--task kidney_grade --arm both",
+  "needs": [
+   "full-read-hoptimus-kidney-grade-1",
+   "full-read-hoptimus-kidney-grade-2",
+   "full-read-hoptimus-kidney-grade-3",
+   "full-read-hoptimus-kidney-grade-4",
+   "full-read-hoptimus-kidney-grade-5",
+   "full-read-hoptimus-kidney-grade-6",
+   "full-read-hoptimus-kidney-grade-7",
+   "full-read-hoptimus-kidney-grade-8",
+   "grade-read-100-1",
+   "grade-read-100-2"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 30,
+  "ram": 30,
+  "long": -1
+ },
+ {
+  "name": "grade-a3-tumour-050",
+  "group": "grade-study",
+  "about": "Only tumour tiles, 0.5 microns",
+  "script": "grade.py",
+  "flags": "--task kidney_grade --arm tumour050",
+  "needs": [
+   "grade-tumour"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 50,
+  "ram": 32,
+  "long": -1
+ },
+ {
+  "name": "grade-a3-tumour-100",
+  "group": "grade-study",
+  "about": "Only tumour tiles, 1.0 micron",
+  "script": "grade.py",
+  "flags": "--task kidney_grade --arm tumour100",
+  "needs": [
+   "grade-tumour"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 20,
+  "ram": 20,
+  "long": -1
+ },
+ {
+  "name": "grade-a4-worst",
+  "group": "grade-study",
+  "about": "Judged by its worst areas: tiles of grade 1 and 2 against tiles of grade 4",
+  "script": "grade.py",
+  "flags": "--task kidney_grade --arm worst",
+  "needs": [
+   "grade-tumour"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 50,
+  "ram": 32,
+  "long": -1
+ },
+ {
+  "name": "grade-a5-order",
+  "group": "grade-study",
+  "about": "Today's 270 tiles, the four grades learned in order",
+  "script": "grade.py",
+  "flags": "--task kidney_grade --arm order",
+  "needs": [
+   "read-hoptimus-kidney",
+   "full-read-hoptimus-kidney-grade-1",
+   "full-read-hoptimus-kidney-grade-2",
+   "full-read-hoptimus-kidney-grade-3",
+   "full-read-hoptimus-kidney-grade-4",
+   "full-read-hoptimus-kidney-grade-5",
+   "full-read-hoptimus-kidney-grade-6",
+   "full-read-hoptimus-kidney-grade-7",
+   "full-read-hoptimus-kidney-grade-8"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 6,
+  "ram": 12,
+  "long": -1
+ },
+ {
+  "name": "grade-a6-nucleoli",
+  "group": "grade-study",
+  "about": "Nuclei and nucleoli alone, logistic regression",
+  "script": "grade.py",
+  "flags": "--task kidney_grade --arm nucleoli",
+  "needs": [
+   "grade-nuclei"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 1,
+  "ram": 8,
+  "long": -1
+ },
+ {
+  "name": "grade-a6-plus",
+  "group": "grade-study",
+  "about": "Nuclei and nucleoli added to the best arm, picked inside each part's training patients",
+  "script": "grade.py",
+  "flags": "--task kidney_grade --arm plus",
+  "needs": [
+   "grade-nuclei",
+   "grade-a0-today",
+   "grade-a2-025",
+   "grade-a2-050",
+   "grade-a2-100",
+   "grade-a2-200",
+   "grade-a2-both",
+   "grade-a3-tumour-050",
+   "grade-a3-tumour-100",
+   "grade-a4-worst",
+   "grade-a5-order"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 1,
+  "ram": 8,
+  "long": -1
+ },
+ {
+  "name": "grade-t1-050-fold1",
+  "group": "grade-study",
+  "about": "H-optimus-0 tuned on tumour tiles at 0.5 microns, fixed rounds, fold 1 of 5",
+  "script": "grade_tune.py",
+  "flags": "--task kidney_grade --zoom z050 --fold 0 --weights bundle/models/h-optimus-0",
+  "needs": [
+   "grade-tumour"
+  ],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 44,
+  "ram": 32,
+  "long": 0
+ },
+ {
+  "name": "grade-t1-050-fold2",
+  "group": "grade-study",
+  "about": "H-optimus-0 tuned on tumour tiles at 0.5 microns, fixed rounds, fold 2 of 5",
+  "script": "grade_tune.py",
+  "flags": "--task kidney_grade --zoom z050 --fold 1 --weights bundle/models/h-optimus-0",
+  "needs": [
+   "grade-tumour"
+  ],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 44,
+  "ram": 32,
+  "long": 0
+ },
+ {
+  "name": "grade-t1-050-fold3",
+  "group": "grade-study",
+  "about": "H-optimus-0 tuned on tumour tiles at 0.5 microns, fixed rounds, fold 3 of 5",
+  "script": "grade_tune.py",
+  "flags": "--task kidney_grade --zoom z050 --fold 2 --weights bundle/models/h-optimus-0",
+  "needs": [
+   "grade-tumour"
+  ],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 44,
+  "ram": 32,
+  "long": 0
+ },
+ {
+  "name": "grade-t1-050-fold4",
+  "group": "grade-study",
+  "about": "H-optimus-0 tuned on tumour tiles at 0.5 microns, fixed rounds, fold 4 of 5",
+  "script": "grade_tune.py",
+  "flags": "--task kidney_grade --zoom z050 --fold 3 --weights bundle/models/h-optimus-0",
+  "needs": [
+   "grade-tumour"
+  ],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 44,
+  "ram": 32,
+  "long": 0
+ },
+ {
+  "name": "grade-t1-050-fold5",
+  "group": "grade-study",
+  "about": "H-optimus-0 tuned on tumour tiles at 0.5 microns, fixed rounds, fold 5 of 5",
+  "script": "grade_tune.py",
+  "flags": "--task kidney_grade --zoom z050 --fold 4 --weights bundle/models/h-optimus-0",
+  "needs": [
+   "grade-tumour"
+  ],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 44,
+  "ram": 32,
+  "long": 0
+ },
+ {
+  "name": "grade-t1-050-frozen-fold1",
+  "group": "grade-study",
+  "about": "Control for T1: the same tumour tiles, head and rounds at 0.5 microns with H-optimus-0 left as it is, fold 1 of 5",
+  "script": "grade_tune.py",
+  "flags": "--task kidney_grade --zoom z050 --fold 0 --weights bundle/models/h-optimus-0 --frozen",
+  "needs": [
+   "grade-tumour"
+  ],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 24,
+  "ram": 32,
+  "long": 0
+ },
+ {
+  "name": "grade-t1-050-frozen-fold2",
+  "group": "grade-study",
+  "about": "Control for T1: the same tumour tiles, head and rounds at 0.5 microns with H-optimus-0 left as it is, fold 2 of 5",
+  "script": "grade_tune.py",
+  "flags": "--task kidney_grade --zoom z050 --fold 1 --weights bundle/models/h-optimus-0 --frozen",
+  "needs": [
+   "grade-tumour"
+  ],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 24,
+  "ram": 32,
+  "long": 0
+ },
+ {
+  "name": "grade-t1-050-frozen-fold3",
+  "group": "grade-study",
+  "about": "Control for T1: the same tumour tiles, head and rounds at 0.5 microns with H-optimus-0 left as it is, fold 3 of 5",
+  "script": "grade_tune.py",
+  "flags": "--task kidney_grade --zoom z050 --fold 2 --weights bundle/models/h-optimus-0 --frozen",
+  "needs": [
+   "grade-tumour"
+  ],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 24,
+  "ram": 32,
+  "long": 0
+ },
+ {
+  "name": "grade-t1-050-frozen-fold4",
+  "group": "grade-study",
+  "about": "Control for T1: the same tumour tiles, head and rounds at 0.5 microns with H-optimus-0 left as it is, fold 4 of 5",
+  "script": "grade_tune.py",
+  "flags": "--task kidney_grade --zoom z050 --fold 3 --weights bundle/models/h-optimus-0 --frozen",
+  "needs": [
+   "grade-tumour"
+  ],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 24,
+  "ram": 32,
+  "long": 0
+ },
+ {
+  "name": "grade-t1-050-frozen-fold5",
+  "group": "grade-study",
+  "about": "Control for T1: the same tumour tiles, head and rounds at 0.5 microns with H-optimus-0 left as it is, fold 5 of 5",
+  "script": "grade_tune.py",
+  "flags": "--task kidney_grade --zoom z050 --fold 4 --weights bundle/models/h-optimus-0 --frozen",
+  "needs": [
+   "grade-tumour"
+  ],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 24,
+  "ram": 32,
+  "long": 0
+ },
+ {
+  "name": "grade-t1-025-fold1",
+  "group": "grade-study",
+  "about": "H-optimus-0 tuned on tumour tiles at 0.25 microns, fixed rounds, fold 1 of 5",
+  "script": "grade_tune.py",
+  "flags": "--task kidney_grade --zoom z025 --fold 0 --weights bundle/models/h-optimus-0",
+  "needs": [
+   "grade-tumour"
+  ],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 44,
+  "ram": 32,
+  "long": 0
+ },
+ {
+  "name": "grade-t1-025-fold2",
+  "group": "grade-study",
+  "about": "H-optimus-0 tuned on tumour tiles at 0.25 microns, fixed rounds, fold 2 of 5",
+  "script": "grade_tune.py",
+  "flags": "--task kidney_grade --zoom z025 --fold 1 --weights bundle/models/h-optimus-0",
+  "needs": [
+   "grade-tumour"
+  ],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 44,
+  "ram": 32,
+  "long": 0
+ },
+ {
+  "name": "grade-t1-025-fold3",
+  "group": "grade-study",
+  "about": "H-optimus-0 tuned on tumour tiles at 0.25 microns, fixed rounds, fold 3 of 5",
+  "script": "grade_tune.py",
+  "flags": "--task kidney_grade --zoom z025 --fold 2 --weights bundle/models/h-optimus-0",
+  "needs": [
+   "grade-tumour"
+  ],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 44,
+  "ram": 32,
+  "long": 0
+ },
+ {
+  "name": "grade-t1-025-fold4",
+  "group": "grade-study",
+  "about": "H-optimus-0 tuned on tumour tiles at 0.25 microns, fixed rounds, fold 4 of 5",
+  "script": "grade_tune.py",
+  "flags": "--task kidney_grade --zoom z025 --fold 3 --weights bundle/models/h-optimus-0",
+  "needs": [
+   "grade-tumour"
+  ],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 44,
+  "ram": 32,
+  "long": 0
+ },
+ {
+  "name": "grade-t1-025-fold5",
+  "group": "grade-study",
+  "about": "H-optimus-0 tuned on tumour tiles at 0.25 microns, fixed rounds, fold 5 of 5",
+  "script": "grade_tune.py",
+  "flags": "--task kidney_grade --zoom z025 --fold 4 --weights bundle/models/h-optimus-0",
+  "needs": [
+   "grade-tumour"
+  ],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 44,
+  "ram": 32,
+  "long": 0
+ },
+ {
+  "name": "grade-compare",
+  "group": "grade-study",
+  "about": "The table of the grade study: every arm against today's 270 tiles, on the same patients, runs/grade_study.csv",
+  "script": "grade_compare.py",
+  "flags": "--task kidney_grade",
+  "needs": [
+   "grade-a0-today",
+   "grade-a2-025",
+   "grade-a2-050",
+   "grade-a2-100",
+   "grade-a2-200",
+   "grade-a2-both",
+   "grade-a3-tumour-050",
+   "grade-a3-tumour-100",
+   "grade-a4-worst",
+   "grade-a5-order",
+   "grade-a6-nucleoli",
+   "grade-a6-plus",
+   "grade-t1-050-fold1",
+   "grade-t1-050-fold2",
+   "grade-t1-050-fold3",
+   "grade-t1-050-fold4",
+   "grade-t1-050-fold5",
+   "grade-t1-050-frozen-fold1",
+   "grade-t1-050-frozen-fold2",
+   "grade-t1-050-frozen-fold3",
+   "grade-t1-050-frozen-fold4",
+   "grade-t1-050-frozen-fold5",
+   "grade-t1-025-fold1",
+   "grade-t1-025-fold2",
+   "grade-t1-025-fold3",
+   "grade-t1-025-fold4",
+   "grade-t1-025-fold5"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 1,
+  "ram": 8,
+  "long": -1
  }
 ]
