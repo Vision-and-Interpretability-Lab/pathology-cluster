@@ -152,8 +152,8 @@ def scores(x, L):
     elif x["script"] == "crops.py":
         r = load(d + "result.json")
         out.append(("", "%.3f" % r["balanced_accuracy"] if r else "", ""))
-    elif L:   # judged on the validation patients after every epoch
-        out.append(("", "", "%.3f so far" % max(l["best"] for l in L) if not load(d + "result.json") else "%.3f" % max(l["best"] for l in L)))
+    elif x["script"] in EPOCHS and any("best" in l for l in L):   # judged on the validation patients after every epoch. Reading tiles has no score
+        out.append(("", "", ("%.3f" if load(d + "result.json") else "%.3f so far") % max(l["best"] for l in L if "best" in l)))
     return out
 
 
