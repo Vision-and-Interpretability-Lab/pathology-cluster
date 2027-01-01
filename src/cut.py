@@ -4,6 +4,7 @@
     python src/cut.py dividing-cells MIDOG++ (CC0): where are the dividing cells, and what only looks like one? Seven tumour types. About 50 GB to read
     python src/cut.py prostate-crowd CrowdGleason (CC BY 4.0): prostate growth patterns from a second hospital, named by trainee pathologists. 16 GB
     python src/cut.py her2-full      ADEL: HER2 score of a whole slide at full detail. RESEARCH ONLY, apart from all product models. 365 GB, one archive at a time
+    python src/cut.py breast-grade   the grade of those ductal cancers, after breast-type. Only a small table to read
     python src/cut.py breast-type    TCGA breast: ductal or lobular? Up to 270 clean tiles of one slide per patient. About 1,000 GB to read
 
 Tiles are 224 pixels at 0.5 microns a pixel, like all our others. Safe to stop and restart: finished slides are skipped, and every download is checked
@@ -203,6 +204,25 @@ def prostate_crowd(a, out):
     os.replace(out, "prepared/prostate-crowd"); print("prostate-crowd is ready:", len(rows), "patches")
 
 
+PING = ("https://static-content.springer.com/esm/art%3A10.1038%2Fsrep27545/MediaObjects/41598_2016_BFsrep27545_MOESM89_ESM.xls", "a7d6491aaa6499f706db5619235fce74")      # Supplementary Table 1 of Ping and others, Scientific Reports 2016, 6:27545
+
+
+def breast_grade(out):
+    """Grade 1, 2 or 3 of the ductal TCGA breast cancers, from hospital reports that Ping and others collected. Uses the tiles of breast-type. Two
+    questions: the three grades, and grade 3 against the rest, since grade 1 is rare."""
+    import xlrd
+    if not Path("tasks/breast_type.csv").exists(): raise SystemExit("breast-type has to be ready first")
+    s = xlrd.open_workbook(file_contents=checked(*PING)).sheet_by_index(0); rows = [[str(v).strip() for v in s.row_values(i)] for i in range(s.nrows)]; top = next(i for i, r in enumerate(rows) if "CASE ID" in [v.upper() for v in r]); head = [v.lower() for v in rows[top]]; who, g = head.index("case id"), head.index("overall grade"); grade = {}
+    for r in rows[top + 1:]:
+        if r[who].startswith("TCGA-") and r[g] and float(r[g]) in (1, 2, 3): grade[r[who][:12]] = int(float(r[g]))
+    have = [(r, grade[r["patient_id"]]) for r in csv.DictReader(open("tasks/breast_type.csv", encoding="utf-8")) if r["label"] == "ductal" and r["patient_id"] in grade]
+    if len(grade) < 600 or len(have) < 500: raise SystemExit(f"only {len(grade)} grades, {len(have)} of them with slides")
+    for t, name in (("breast_grade", lambda q: f"grade {q}"), ("breast_grade_high", lambda q: "grade 3" if q == 3 else "grade 1 or 2")):
+        with open(f"tasks/{t}.csv.part", "w", newline="") as f: w = csv.writer(f); w.writerow(["dataset", "slide_id", "patient_id", "split", "label"]); w.writerows([r["dataset"], r["slide_id"], r["patient_id"], r["split"], name(q)] for r, q in have)
+        os.replace(f"tasks/{t}.csv.part", f"tasks/{t}.csv")
+    out.mkdir(parents=True, exist_ok=True); (out / "index.csv").write_text("slide,split\n" + "".join(f"{r['slide_id']},{r['split']}\n" for r, _ in have)); print("breast-grade is ready:", sorted(collections.Counter((r["split"], q) for r, q in have).items()))
+
+
 ADEL = "aidosSarsembayev/adel_dataset_1"
 
 
@@ -254,8 +274,9 @@ def her2(a, tmp):
 
 
 def main():
-    p = argparse.ArgumentParser(); p.add_argument("set", choices=["dividing-cells", "prostate-crowd", "lymph-node", "breast-type", "her2-full"]); p.add_argument("--workers", type=int, default=4); p.add_argument("--only", help="slides to try, by name"); a = p.parse_args(); out = Path("prepared") / a.set
+    p = argparse.ArgumentParser(); p.add_argument("set", choices=["dividing-cells", "prostate-crowd", "lymph-node", "breast-type", "breast-grade", "her2-full"]); p.add_argument("--workers", type=int, default=4); p.add_argument("--only", help="slides to try, by name"); a = p.parse_args(); out = Path("prepared") / a.set
     if (out / "index.csv").exists(): return print(a.set, "is ready")
+    if a.set == "breast-grade": return breast_grade(out)
     need = {"her2-full": 30, "lymph-node": 90, "breast-type": 25, "dividing-cells": 25, "prostate-crowd": 45}[a.set]; free = shutil.disk_usage(".").free / 1e9
     if free < need and not a.only: raise SystemExit(f"{a.set} needs {need} GB free, and {free:.0f} are.")
     shutil.rmtree("bundle/slides_tmp", ignore_errors=True); os.makedirs("bundle/slides_tmp"); tmp = Path("prepared") / f"{a.set}.part"

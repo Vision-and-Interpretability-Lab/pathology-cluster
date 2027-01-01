@@ -37,7 +37,7 @@ if [ "$GO_STEP" = work ]; then
   [ $S = 0 ] || grep -q "Nothing to run" runs/start.txt || stop "starting the outline, cell, tumour map and HER2 runs"
   . ./env.sh
   NEED=" $("$PY" run.py --sets "$@") "
-  for SET in dividing-cells prostate-crowd lymph-node breast-type her2-full; do
+  for SET in dividing-cells prostate-crowd lymph-node breast-type breast-grade her2-full; do
     [[ "$NEED" == *" $SET "* ]] || continue  # one set not working out must not hold up the other
     stage busy "the other runs are in Slurm's hands. Cutting the public slides for $SET into tiles, which takes hours. Its runs join the queue after that"
     bash setup.sh slides $SET > runs/slides-$SET.txt 2>&1 9>&- || { echo; tail -8 runs/slides-$SET.txt; LEFT="$LEFT $SET (runs/slides-$SET.txt)"; continue; }

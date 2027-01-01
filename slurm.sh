@@ -7,7 +7,7 @@
 #   bash slurm.sh page                keep the live page up to date (go does this by itself)
 #   bash slurm.sh setup               download and install (login machine, needs internet, safe to repeat)
 #   bash slurm.sh setup more          the pictures for the outline, cell, tumour map and HER2 runs
-#   bash slurm.sh setup slides SET    dividing-cells, prostate-crowd, lymph-node, breast-type or her2-full: public sets, takes hours
+#   bash slurm.sh setup slides SET    dividing-cells, prostate-crowd, lymph-node, breast-type, breast-grade or her2-full: public sets, takes hours
 #   bash slurm.sh gpu                 can a job use a GPU? (seconds)
 #   bash slurm.sh test                job: real training steps on one GPU, prints memory and hours
 #   bash slurm.sh list                every run: its name, whether it is finished, what it is

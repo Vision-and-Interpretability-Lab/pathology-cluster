@@ -5,7 +5,7 @@
 #   DATA=kidney: SORCE and TCGA clear cell with H-optimus-0, enough for the tuned and scratch runs
 # Seoul, Edinburgh and CPTAC are left out on purpose: they are outside tests, and those stay closed until a choice is agreed.
 #   bash setup.sh more: the pictures for the outline, cell, tumour map and HER2 runs, about 20 GB more. The other runs don't wait for them
-#   bash setup.sh slides SET (dividing-cells, prostate-crowd, lymph-node, breast-type or her2-full): cuts big public sets into tiles as they arrive, for hours, at low priority. No key needed
+#   bash setup.sh slides SET (dividing-cells, prostate-crowd, lymph-node, breast-type, breast-grade or her2-full): cuts big public sets into tiles as they arrive, for hours, at low priority. No key needed
 set -euo pipefail
 cd "$(dirname "$0")"
 PYF=cpython-3.11.18+20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz
@@ -21,7 +21,7 @@ if [ "${1:-}" = more ]; then
   unset HF_READ_TOKEN
   mkdir -p prepared; exec "$PY" src/prep.py
 fi
-if [ "${1:-}" = slides ]; then . ./env.sh; mkdir -p prepared; exec nice -n 10 "$PY" -u src/cut.py "${2:?dividing-cells, prostate-crowd, lymph-node, breast-type or her2-full}"; fi
+if [ "${1:-}" = slides ]; then . ./env.sh; mkdir -p prepared; exec nice -n 10 "$PY" -u src/cut.py "${2:?dividing-cells, prostate-crowd, lymph-node, breast-type, breast-grade or her2-full}"; fi
 echo "== 1 of 3: Python and packages (about 8 GB installed)"
 if [ -z "${PATHOLOGY_PYTHON:-}" ]; then
   mkdir -p bundle env

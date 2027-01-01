@@ -2406,5 +2406,207 @@
   "gib": 22,
   "ram": 16,
   "long": 6
+ },
+ {
+  "name": "read-virchow-breast",
+  "group": "slides",
+  "about": "Virchow reads the TCGA breast slides",
+  "script": "embed.py",
+  "flags": "--model virchow --weights bundle/models/virchow --datasets tcga_brca",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "virchow"
+  ],
+  "sets": [
+   "breast-type"
+  ],
+  "gib": 11,
+  "ram": 12,
+  "long": 5
+ },
+ {
+  "name": "heads-breast-type-virchow",
+  "group": "heads",
+  "about": "Small heads on Virchow: ductal or lobular breast cancer",
+  "script": "train_heads.py",
+  "flags": "--task breast_type --features features/virchow",
+  "needs": [
+   "read-virchow-breast"
+  ],
+  "datasets": [],
+  "models": [],
+  "sets": [
+   "breast-type"
+  ],
+  "gib": 4,
+  "ram": 10
+ },
+ {
+  "name": "heads-breast-grade",
+  "group": "heads",
+  "about": "Small heads on H-optimus-0: breast cancer grade 1, 2 or 3",
+  "script": "train_heads.py",
+  "flags": "--task breast_grade --features features/h-optimus-0",
+  "needs": [
+   "read-hoptimus-breast"
+  ],
+  "datasets": [],
+  "models": [],
+  "sets": [
+   "breast-type",
+   "breast-grade"
+  ],
+  "gib": 4,
+  "ram": 10
+ },
+ {
+  "name": "heads-breast-grade-virchow",
+  "group": "heads",
+  "about": "Small heads on Virchow: breast cancer grade 1, 2 or 3",
+  "script": "train_heads.py",
+  "flags": "--task breast_grade --features features/virchow",
+  "needs": [
+   "read-virchow-breast"
+  ],
+  "datasets": [],
+  "models": [],
+  "sets": [
+   "breast-type",
+   "breast-grade"
+  ],
+  "gib": 4,
+  "ram": 10
+ },
+ {
+  "name": "heads-breast-grade-high",
+  "group": "heads",
+  "about": "Small heads on H-optimus-0: breast cancer grade 3 or lower",
+  "script": "train_heads.py",
+  "flags": "--task breast_grade_high --features features/h-optimus-0",
+  "needs": [
+   "read-hoptimus-breast"
+  ],
+  "datasets": [],
+  "models": [],
+  "sets": [
+   "breast-type",
+   "breast-grade"
+  ],
+  "gib": 4,
+  "ram": 10
+ },
+ {
+  "name": "heads-breast-grade-high-virchow",
+  "group": "heads",
+  "about": "Small heads on Virchow: breast cancer grade 3 or lower",
+  "script": "train_heads.py",
+  "flags": "--task breast_grade_high --features features/virchow",
+  "needs": [
+   "read-virchow-breast"
+  ],
+  "datasets": [],
+  "models": [],
+  "sets": [
+   "breast-type",
+   "breast-grade"
+  ],
+  "gib": 4,
+  "ram": 10
+ },
+ {
+  "name": "tuned-breast-grade-fold1",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on breast cancer grade, fold 1 of 5",
+  "script": "tune.py",
+  "flags": "--task breast_grade --arm tuned --fold 0 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "sets": [
+   "breast-type",
+   "breast-grade"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 8
+ },
+ {
+  "name": "tuned-breast-grade-fold2",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on breast cancer grade, fold 2 of 5",
+  "script": "tune.py",
+  "flags": "--task breast_grade --arm tuned --fold 1 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "sets": [
+   "breast-type",
+   "breast-grade"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 8
+ },
+ {
+  "name": "tuned-breast-grade-fold3",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on breast cancer grade, fold 3 of 5",
+  "script": "tune.py",
+  "flags": "--task breast_grade --arm tuned --fold 2 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "sets": [
+   "breast-type",
+   "breast-grade"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 8
+ },
+ {
+  "name": "tuned-breast-grade-fold4",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on breast cancer grade, fold 4 of 5",
+  "script": "tune.py",
+  "flags": "--task breast_grade --arm tuned --fold 3 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "sets": [
+   "breast-type",
+   "breast-grade"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 8
+ },
+ {
+  "name": "tuned-breast-grade-fold5",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on breast cancer grade, fold 5 of 5",
+  "script": "tune.py",
+  "flags": "--task breast_grade --arm tuned --fold 4 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "sets": [
+   "breast-type",
+   "breast-grade"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 8
  }
 ]
