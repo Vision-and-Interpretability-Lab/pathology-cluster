@@ -7,13 +7,19 @@
 #   DATA=kidney: SORCE and TCGA clear cell with H-optimus-0, enough for the tuned and scratch runs
 # Seoul, Edinburgh and CPTAC are left out on purpose: they are outside tests, and those stay closed until a choice is agreed.
 #   bash setup.sh more: the pictures for the outline, cell, tumour map and HER2 runs, about 20 GB more. The other runs don't wait for them
-#   bash setup.sh slides SET (dividing-cells, prostate-crowd, lymph-node, breast-type, breast-grade or her2-full): cuts big public sets into tiles as they arrive, for hours, at low priority. No key needed
+#   bash setup.sh slides SET (dividing-cells, prostate-crowd, lymph-node, breast-type, breast-grade or her2-full): cuts big public sets into tiles as they arrive, for hours, as a job on a CPU machine where possible. No key needed
 set -euo pipefail
 cd "$(dirname "$0")"
 PYF=cpython-3.11.18+20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz
 PYSHA=5f30d27b1b62ad31d6a229d8da25a8d331fecde5ee64f8aef0ed53be0dadd0a3
 export PYTHONNOUSERSITE=1 PIP_CONFIG_FILE=/dev/null
 HF_READ_TOKEN="${HF_READ_TOKEN:-${HF_TOKEN:-}}"   # `go` has asked for the key already
+away() {  # hours of computing don't belong on the login machine: it runs as a job on the CPU machines, if those have internet and room. Otherwise here, at the lowest priority
+  local job=(env -u HF_TOKEN -u HF_READ_TOKEN srun -p "${CPU_PART:-cpu}" -J "${NAME:-pathology}-data" --nodes=1 --ntasks=1 --immediate=600)
+  if command -v srun > /dev/null && timeout 660 "${job[@]}" --cpus-per-task=1 --mem=2G --time=00:05:00 curl -sfIL -m 60 -o /dev/null https://huggingface.co < /dev/null; then
+    echo "On a CPU machine, through Slurm"; "${job[@]}" --cpus-per-task=6 --mem=48G --time=3-00:00:00 "$@" < /dev/null
+  else echo "No CPU machine with internet is free, so it runs here at the lowest priority"; nice -n 19 "$@"; fi
+}
 if [ "${1:-}" = more ]; then
   . ./env.sh
   if ! "$PY" src/get_data.py --more --check; then
@@ -21,9 +27,9 @@ if [ "${1:-}" = more ]; then
     HF_READ_TOKEN="$HF_READ_TOKEN" "$PY" src/get_data.py --more
   fi
   unset HF_READ_TOKEN
-  mkdir -p prepared; exec "$PY" src/prep.py
+  mkdir -p prepared; away "$PY" -u src/prep.py; exit
 fi
-if [ "${1:-}" = slides ]; then . ./env.sh; mkdir -p prepared; exec nice -n 10 "$PY" -u src/cut.py "${2:?dividing-cells, prostate-crowd, lymph-node, breast-type, breast-grade or her2-full}"; fi
+if [ "${1:-}" = slides ]; then . ./env.sh; mkdir -p prepared; away "$PY" -u src/cut.py "${2:?dividing-cells, prostate-crowd, lymph-node, breast-type, breast-grade or her2-full}"; exit; fi
 echo "== 1 of 3: Python and packages (about 8 GB installed)"
 if [ -z "${PATHOLOGY_PYTHON:-}" ]; then
   mkdir -p bundle env

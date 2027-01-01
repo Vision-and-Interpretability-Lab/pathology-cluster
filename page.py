@@ -66,9 +66,9 @@ def who(k=None):
     try:
         return json.loads(call("/api/whoami-v2", k=k).decode())["name"]
     except urllib.error.HTTPError as e:
+        if e.code not in (401, 403):
+            raise
         sys.exit("Hugging Face doesn't accept this key (%d)." % e.code)
-    except (OSError, ValueError, KeyError) as e:
-        sys.exit("Can't reach Hugging Face from here: %s" % type(e).__name__)
 
 
 def check_read(me, k=None):   # better to know now than after the install
@@ -76,7 +76,9 @@ def check_read(me, k=None):   # better to know now than after the install
                     ("Virchow. Accept its terms and allow gated repos", "/paige-ai/Virchow/resolve/main/config.json")):
         try:
             call(p, k=k)
-        except urllib.error.HTTPError:
+        except urllib.error.HTTPError as e:
+            if e.code not in (401, 403, 404):
+                raise
             sys.exit("This key can't read %s." % what)
 
 
@@ -86,11 +88,15 @@ def open_repo(repo, name, public_ok=False):
     try:
         if not json.loads(call("/api/models/" + repo).decode()).get("private") and not public_ok:
             sys.exit("%s is public. It must be private: change that in its settings, then try again." % repo)
-    except urllib.error.HTTPError:
+    except urllib.error.HTTPError as e:
+        if e.code not in (401, 403, 404):
+            raise
         try:
             o, n = repo.split("/")
             call("/api/repos/create", json.dumps(dict(type="model", name=n, private=True, **({} if o == name else {"organization": o}))).encode())
-        except urllib.error.HTTPError:
+        except urllib.error.HTTPError as e:
+            if e.code == 429 or e.code >= 500:
+                raise
             sys.exit("This key can't open or make %s. %s" % (repo, fix))
     return fix
 
@@ -112,6 +118,8 @@ def check():
     try:
         update(True)
     except urllib.error.HTTPError as e:
+        if e.code == 429 or e.code >= 500:
+            raise
         sys.exit("This key can't write to %s (%d). %s" % (repo, e.code, fix))
     print(HUB + "/" + repo)
 
@@ -208,6 +216,58 @@ def cluster(now):
     return out, bool(going or first or any(j["ours"] for j in wait)), jobs is not None
 
 
+def run(cmd, limit):
+    try:
+        p = subprocess.run(cmd, shell=True, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=limit)
+        return p.stdout.decode("utf-8", "replace").strip()
+    except subprocess.TimeoutExpired:
+        return "no answer in %d seconds" % limit
+    except OSError as e:
+        return str(e)
+
+
+CHECKS = [("Free space in this folder", "df -h ."), ("Free file numbers (inodes)", "df -i ."), ("Quota", "quota -s"), ("Quota on Lustre, if this is one", "command -v lfs > /dev/null && lfs quota -h -u $(id -u) . || echo not Lustre"),
+          ("Partitions: limit, machines, CPUs, MB, GPUs", "sinfo -o '%P %a %l %D %t %c %m %G'"), ("The GPU partition", "scontrol show partition " + PART), ("Limits of this account", "sacctmgr -nP show assoc user=$(id -un) format=account,partition,qos,maxjobs,maxsubmit,grptres,maxtres"),
+          ("Limits by QOS", "sacctmgr -nP show qos format=name,maxwall,maxtrespu,maxjobspu,maxsubmitpu"), ("This machine", "uname -sr; ldd --version | head -1; python3 --version; nproc; free -g | head -2; uptime"), ("Does it kill what runs in the background?", "loginctl show-user $(id -u) -p Linger -p KillUserProcesses 2>&1; grep -hs '^KillUserProcesses' /etc/systemd/logind.conf || echo 'nothing set'")]
+
+
+def diagnose(quick=False):
+    """Facts about the disk, the limits and the login machine, collected by itself. All of it in runs/diagnostics.log, the disk also on the page. Every hour: counting a big folder takes time."""
+    old = load(RUNS + "/diagnostics.json", {})
+    if time.time() - old.get("t", 0) < (3600 if old.get("full") else 0) or quick and old:
+        return
+    found = [(what, cmd, run(cmd, 20)) for what, cmd in CHECKS]
+    if not quick:
+        found.append(("What this folder holds, in GB", "du", run("du -s --block-size=1G env bundle prepared features runs 2>/dev/null", 900)))
+    with open(RUNS + "/diagnostics.log", "w") as f:
+        f.write("".join("== %s\n$ %s\n%s\n\n" % x for x in found))
+    d = {what: text for what, _, text in found}
+    save(RUNS + "/diagnostics.json", dict(t=time.time(), full=not quick, disk=d["Free space in this folder"], quota=d["Quota"] or "no quota is set, or it isn't shown", lustre=d["Quota on Lustre, if this is one"], holds=d.get("What this folder holds, in GB", "being counted")))
+
+
+def disk():
+    d = load(RUNS + "/diagnostics.json", {})
+    if not d:
+        return []
+    return ["## Disk space", "", "The main runs need about 110 GB, everything together up to 460 GB (an estimate). All checks, also the limits of this account: `diagnostics.log`.", "", "```", d["disk"], "",
+            "Quota: " + d["quota"]] + ([d["lustre"]] if d["lustre"] != "not Lustre" else []) + ["", "This folder holds, in GB:", d["holds"], "```", ""]
+
+
+def ended():
+    """How our last jobs ended, and what the newest one printed if something went wrong."""
+    rows = [l.split("|") for l in cs.ask("sacct", "-n", "-X", "-P", "-u", getpass.getuser(), "--name", NAME, "-S", "now-7days", "--format=JobID,State,ExitCode,Elapsed,NodeList") or []]
+    rows = [r for r in rows if len(r) == 5 and not r[1].startswith(("PENDING", "RUNNING"))][-6:]
+    out = ["## Jobs that ended", ""] + table(["Job", "How", "Exit code", "Ran for", "Machine"], rows) + [""] if rows else []
+    logs = sorted(glob.glob(RUNS + "/slurm-*.log"), key=os.path.getmtime)
+    text = tail(logs[-1], 30) if logs else ""
+    if re.search(r"NOT READY|FAIL|rror|illed|CANCELLED|can't", text):
+        out += ["The newest job printed:", "", "```", text, "```", ""]
+    up = load(RUNS + "/.hf/status.json", {})
+    if up and not up.get("ok"):
+        out += ["**The last upload of results failed** and is tried again: %s" % up.get("error", ""), ""]
+    return out
+
+
 PARTS = {"lymph-node": "/data/pathology-slide-tiles/data/*/camelyon16/*.parquet", "breast-type": "/data/pathology-slide-tiles/data/*/tcga_brca/*.parquet", "dividing-cells": "/prepared/dividing-cells.part/done/*", "her2-full": "/prepared/her2-full.part/done/*"}
 
 
@@ -257,6 +317,10 @@ def clock():
 
 def update(first=False):
     """One update of the page. True while there is something to follow."""
+    try:
+        diagnose(quick=first)   # first: someone is waiting at the terminal
+    except Exception as e:   # never in the way of the page
+        print("checks not done:", type(e).__name__, e, file=sys.stderr, flush=True)
     repo, seen = load(RUNS + "/page_repo.json")["repo"], load(RUNS + "/page_state.json", {})
     now = clock()
     lines, queued, answered = cluster(now)
@@ -266,7 +330,7 @@ def update(first=False):
         page += ["**Step:** %s" % st["text"], ""]
         if st.get("stopped"):
             page += ["```", tail(RUNS + "/go.log", 25), "```", ""]
-    page += lines + data() + ["## Our runs", "", "```"]
+    page += lines + disk() + ended() + data() + ["## Our runs", "", "```"]
     try:
         p = subprocess.run([sys.executable, ROOT + "/dash.py", "--once"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=60, env=dict(os.environ, PYTHONIOENCODING="utf-8", NAME=NAME))
         page.append("\n".join(p.stdout.decode("utf-8", "replace").rstrip().splitlines()[2:]))
@@ -333,7 +397,7 @@ def wait():
         now, st = clock(), load(RUNS + "/stage.json", {})
         head = ["Pathology training, " + now.astimezone(IST).strftime("%d %b, %I:%M %p") + " India time. Refreshes every 2 minutes until the training starts.",
                 "Ctrl+C or closing this window stops only this view. Page: %s/%s" % (HUB, load(RUNS + "/page_repo.json", {}).get("repo", "")), "", "Step: " + st.get("text", "unknown"), ""]
-        print(("\033[H\033[2J" if sys.stdout.isatty() else "") + "\n".join(head + plain(cluster(now)[0] + data())), flush=True)
+        print(("\033[H\033[2J" if sys.stdout.isatty() else "") + "\n".join(head + plain(cluster(now)[0] + disk() + ended() + data())), flush=True)
         if mine("-t", "RUNNING"):
             return print("THE TRAINING IS RUNNING. Live view: bash slurm.sh watch", flush=True)
         if st and not st.get("busy") and mine() == []:   # nothing queued and nothing being prepared
@@ -357,5 +421,8 @@ if __name__ == "__main__":
     else:
         try:
             {"check": check, "check-limited": check_limited, "once": update, "wait": wait}[mode]()
+        except (OSError, ValueError) as e:   # also what urllib raises: not the key's fault
+            print("Hugging Face can't be reached right now (%s %s)" % (type(e).__name__, getattr(e, "code", "")), file=sys.stderr)
+            sys.exit(75)
         except KeyboardInterrupt:
             sys.exit("\nThis view is closed, the work goes on. Open it again: bash slurm.sh wait")

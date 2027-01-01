@@ -4,7 +4,7 @@
     python hf_upload.py backup  on the login machine: like due, but only while the last upload failed
     python hf_upload.py due     only runs that finished, or passed a 10th step, since their last upload
 The key is HF_TOKEN, set by slurm.sh and passed to the jobs by Slurm. Without it nothing is uploaded: a login saved on the
-machine is never used. Repo: Vail-Holos/pathology-runs, private, or HF_REPO=name/repo. Tiles, tile numbers and task tables are never uploaded.
+machine is never used. Repo: Vail-Holos/pathology-runs, private, or HF_REPO=name/repo. Tiles and tile numbers are never uploaded. Each run folder holds its own copy of the patient table, which is, so that repo stays private.
 In uploaded text the folder and user names of this machine are replaced.
 """
 import fcntl, getpass, glob, json, os, shutil, subprocess, sys, tempfile, time
@@ -148,7 +148,7 @@ def main(mode):
         there = {f.path: f.size for f in api.list_repo_tree(repo, recursive=True) if hasattr(f, "size")}
         bad = [f for f in now if f not in there or f.endswith(".pt") and there[f] != now[f][0]]
         if bad:
-            sys.exit(f"NOT COMPLETE, {len(bad)} files are missing or differ: {', '.join(bad[:5])}\nRun it again.")
+            raise RuntimeError(f"not complete, {len(bad)} files are missing or differ: {', '.join(bad[:5])}")
         say(f"ALL UPLOADED AND CHECKED: {len(now)} files, {sum(v[0] for v in now.values()) / 1e9:.1f} GB")
         print(f"https://huggingface.co/{repo}")
     save(f"{HF}/status.json", dict(t=time.time(), ok=True))

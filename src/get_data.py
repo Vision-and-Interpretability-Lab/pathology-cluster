@@ -13,7 +13,10 @@ MODELS = {"h-optimus-0": ("bioptimus/H-optimus-0", None), "virchow": ("paige-ai/
 MORE = {"pathology-outlines": ("2b6bc31a0fd1203f919539b91136705ed06782c2", [f"TCGA-outlines/{c}.zip" for c in ("KIRC", "KIRP", "LGG", "GBM", "LUAD", "LUSC")] + ["PanopTILs/*/rgbs/*.png", "PanopTILs/*/masks/*.png", "SICAPv2/*.zip", "RINGS/*.zip"]),
         "pathology-cells": ("6b794e476062bb78adfa577b1b070b3df5fbcc66", ["NuInsSeg/*.zip", "Mitosis-subtyping/*.zip"]), "pathology-her2": ("d00308685c0c25e7aacbcd474e453a09bde96af5", ["ADEL/*.zip"])}
 want = [] if a.more else [(TILES, "dataset", REV, B / "pathology-slide-tiles", q) for q in [["*.csv", "*.md"], *[[f"data/*/{d}/*"] for d in a.datasets.split(",")]]]      # one part for each dataset: run.py starts a run as soon as its parts are recorded as checked
-want += [(r, "dataset", rev, B / r, q) for r, (rev, q) in MORE.items()] if a.more else [(MODELS[m][0], "model", None, B / "models" / m, ["config.json", "*.safetensors", "pytorch_model.bin", "*.md"]) for m in filter(None, a.models.split(","))]
+if a.more: want += [(r, "dataset", rev, B / r, q) for r, (rev, q) in MORE.items()]
+models = [(MODELS[m][0], "model", None, B / "models" / m, ["config.json", "*.safetensors", "pytorch_model.bin", "*.md"]) for m in filter(None, a.models.split(","))]
+step = max(1, (len(want) - 1) // max(1, len(models)))      # a model is one big file, a dataset hundreds of small ones. Mixed, the limit on requests (5,000 in 5 minutes) has time to recover
+for k in range(len(models), 0, -1): want.insert(1 + step * k, models[k - 1])
 key = [json.dumps([w[0], w[4]]) for w in want]
 have = json.loads((B / "checked.json").read_text()) if (B / "checked.json").exists() else {}
 here = lambda k: k in have and all((B / f).exists() and (B / f).stat().st_size == n for f, n in have[k].items())
@@ -60,14 +63,13 @@ def sha(f):
     return h.hexdigest()
 
 
-for k, (repo, kind, rev, to, patterns) in missing:
+def part(k, repo, kind, rev, to, patterns):
     if repo == TILES or repo in MORE: repo = f"{me}/{repo}"
     info = patient(lambda: HfApi(token=token).repo_info(repo, repo_type=kind, revision=rev, files_metadata=True))
     files = [f for f in info.siblings if any(fnmatch.fnmatch(f.rfilename, q) for q in patterns)]
     if kind == "model" and any(f.rfilename.endswith(".safetensors") for f in files): files = [f for f in files if not f.rfilename.endswith(".bin")]
     if not files: sys.exit(f"{repo}: none of the expected files are there")
     print(f"-> {repo}: {len(files)} files, {sum(f.size for f in files) / 1e9:.1f} GB", flush=True)
-    for f in to.glob(".cache/huggingface/download/**/*.incomplete"): f.unlink()      # may be from the other way of downloading, with gaps
     what = patterns[0].split("/")[2] if repo.endswith(TILES) and "/" in patterns[0] else repo.split("/")[1]; t0, stop = time.time(), threading.Event(); log = threading.Thread(target=watch, args=(what, files, to, stop), daemon=True); log.start()
     try: patient(lambda: snapshot_download(repo, repo_type=kind, revision=info.sha, local_dir=to, allow_patterns=[f.rfilename for f in files], token=token))
     finally: stop.set(); log.join()
@@ -78,3 +80,13 @@ for k, (repo, kind, rev, to, patterns) in missing:
         ok[str(path.relative_to(B))] = f.size
     have[k] = ok; tmp = B / "checked.json.part"; tmp.write_text(json.dumps(have)); os.replace(tmp, B / "checked.json")
     print(f"   {what}: all correct, its runs can start. Version {info.sha[:8]}", flush=True)
+
+
+if not (B / "plain").exists():      # half files from the other way of downloading have gaps
+    for f in B.glob("**/.cache/huggingface/download/**/*.incomplete"): f.unlink()
+    B.mkdir(exist_ok=True); (B / "plain").touch()
+bad = []
+for k, w in missing:      # one part not working out must not hold up the others
+    try: part(k, *w)
+    except (Exception, SystemExit) as e: bad.append(w[0]); print(f"   NOT DOWNLOADED: {w[0]} {w[4][0]}: {type(e).__name__}: {e}", flush=True)
+if bad: sys.exit(f"{len(bad)} parts are missing: {', '.join(bad)}")

@@ -6,14 +6,14 @@ Trains slide models for kidney, lung and glioma from tiles that were cut and cle
 
 **Only training and validation run here.** Outside tests stay closed until a choice is agreed. The queue has no command for them, and their slides are not downloaded.
 
-This repo holds code only. Tiles, labels, weights, results and keys never go into git.
+This repo holds code only. Tiles, labels, weights, results and keys never go into git. Results on Hugging Face include each run's patient table and its answer for every patient (`table.csv`, `predictions.csv`), with the public research codes, in the private repo only.
 
 ## The runs
 
 | Group | Runs | Question |
 | --- | --- | --- |
 | `read` | 7 | None: reads each tile once and saves the numbers for the small heads |
-| `heads` | 31 | Kidney, lung, glioma, breast type and grade, and lymph node jobs with small heads on H-optimus-0 and on Virchow, and kidney grade with Midnight-12k and with 30, 100 and 300 patients |
+| `heads` | 46 | Kidney, lung, glioma, breast type and grade, and lymph node jobs with small heads on H-optimus-0 and on Virchow, and kidney grade with Midnight-12k and with 30, 100 and 300 patients, each drawn three times |
 | `tuned` | 5 | Does tuning H-optimus-0 on SORCE kidney slides beat the unchanged model? |
 | `scratch` | 5 | How much does a ready-made model help at all? An ordinary network from a random start |
 | `tuned-tcga`, `scratch-tcga` | 5 each | The same two questions with TCGA patients added |
@@ -23,7 +23,7 @@ This repo holds code only. Tiles, labels, weights, results and keys never go int
 | `slides` | 3 | None: reads the CAMELYON16 lymph node and TCGA breast slides |
 | `research-her2` | 11 | **Research only, not for any product:** the HER2 score from full-detail ADEL slides, with three base models and with tuning |
 
-`all` starts all 153. The first 15 need only SORCE and H-optimus-0 (6 GB), so they start while the rest downloads. Every other run joins the running job by itself once its data is here and checked. A download that fails starts again by itself after 5 minutes. The `outline` and `small` runs need their pictures prepared first. The dividing cell, prostate patch, lymph node, breast type and full-detail HER2 runs come last: about 2 TB of public slides is cut into tiles on the login machine first, a few slides at a time and at low priority, and that takes hours.
+`all` starts all 168. The first 15 need only SORCE and H-optimus-0 (6 GB), so they start while the rest downloads. Every other run joins the running job by itself once its data is here and checked. A download that fails starts again by itself until it works. When the first three jobs are used up, new ones follow until every run is finished. A run that fails 3 times with the same code is given up, and the page lists it. The `outline` and `small` runs need their pictures prepared first. The dividing cell, prostate patch, lymph node, breast type and full-detail HER2 runs come last: about 2 TB of public slides is cut into tiles on the login machine first, a few slides at a time and at low priority, and that takes hours.
 
 The lymph node slides need 90 GB of free space at that point, the prostate patches 45 GB, and the other three 25 to 30 GB each. With less, those runs are left out and the page says so. A `heads` run waits for its `read` run. A tuned or scratch run is one of five folds. `bash slurm.sh compare` averages the folds and puts every finished arm in one table, on the same validation patients.
 
@@ -43,7 +43,7 @@ On the login machine:
 cd ~ && { [ -d pathology-cluster ] || git clone -q https://github.com/Vision-and-Interpretability-Lab/pathology-cluster.git; } && cd pathology-cluster && git pull -q && bash slurm.sh go 8 all
 ```
 
-It checks for 110 GB of free space, asks for one Hugging Face key the first time, prints one link and does the rest in the background: install, download, and the runs on 8 graphics cards, the first of them while the other data still arrives. There is no separate test. The terminal then shows what is running and waiting, every 2 minutes, and turns into the dashboard when the training starts. You can close the window at any time; `bash slurm.sh wait` brings that view back. Run the same line again at any time: it never cancels or resubmits a job, and skips what is done.
+It needs about 110 GB of free space for the main runs, and up to 460 GB for everything (an estimate; the lymph node tiles are most of it). It checks for the first 110 GB, asks for one Hugging Face key the first time, prints one link and does the rest in the background: install, download, and the runs on 8 graphics cards, the first of them while the other data still arrives. There is no separate test. The terminal then shows what is running and waiting, every 2 minutes, and turns into the dashboard when the training starts. You can close the window at any time; `bash slurm.sh wait` brings that view back. Run the same line again at any time: it never cancels or resubmits a job, and skips what is done.
 
 **Before you start,** make one fine-grained key at https://huggingface.co/settings/tokens, in the account that holds the tiles. It is used for everything. It needs:
 
@@ -68,6 +68,7 @@ Scores and logs then go to the page. Trained weights stay in `runs/` on the clus
 
 - our job, Slurm's reason, the expected start if Slurm gives one, and how many jobs and GPUs are ahead
 - machines up, in maintenance and down, GPUs busy and free, and the whole queue without names
+- free disk space, the quota, what this folder holds, and the limits of this account (`diagnostics.log`), checked by itself from the first minute
 - which data has arrived, how many runs wait for the rest, and the last lines of the download log: files, GB, MB/s, time left. All of it live: `bash slurm.sh downloads`
 - each run's progress and validation scores
 

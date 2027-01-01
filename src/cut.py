@@ -93,6 +93,7 @@ def marks(name):
 def one(r):
     cv2.setNumThreads(1); dest = DATA / r["split"] / r["dataset"] / f"{r['slide']}.parquet"
     if dest.exists(): return r["slide"], ""
+    if shutil.disk_usage(".").free < ROOM: return r["slide"], "NoRoom"
     tmp = Path(tempfile.mkdtemp(dir="bundle/slides_tmp")); t0 = time.time()
     try:
         path = tmp / f"slide{r['ending']}"; fetch(r["url"], path, r["md5"]); t1 = time.time()
@@ -223,6 +224,7 @@ def breast_grade(out):
     out.mkdir(parents=True, exist_ok=True); (out / "index.csv").write_text("slide,split\n" + "".join(f"{r['slide_id']},{r['split']}\n" for r, _ in have)); print("breast-grade is ready:", sorted(collections.Counter((r["split"], q) for r, q in have).items()))
 
 
+ROOM = 30e9      # bytes that stay free for the training, which saves its work on the same disk. Cutting stops before that and goes on when there is space again
 ADEL = "aidosSarsembayev/adel_dataset_1"
 
 
@@ -248,6 +250,7 @@ def her2(a, tmp):
     for f in files:
         done = tmp / "done" / f"{Path(f['path']).name}.json"
         if done.exists(): continue
+        if shutil.disk_usage(".").free < ROOM: raise SystemExit("under 30 GB free, kept for the training")
         t0 = time.time(); big = Path("bundle/slides_tmp/archive.tar"); fetch(f"https://huggingface.co/datasets/{ADEL}/resolve/{rev}/{f['path']}", big, f["lfs"]["oid"]); best = collections.defaultdict(list); wait = collections.deque()
 
         def put(s, j): best[s] = heapq.nlargest(600, best[s] + j.result(), key=lambda q: q[:3])
@@ -292,6 +295,7 @@ def main():
         if not bad: break
     if a.only: return print("tried", len(rows), "bad", bad, "other stains", other)
     if len(bad) > .03 * len(rows): raise SystemExit(f"{len(bad)} of {len(rows)} slides failed. Run it again: finished ones are skipped.")
+    if "NoRoom" in why.values(): raise SystemExit(f"stopped with {sum(w == 'NoRoom' for w in why.values())} slides to go: under 30 GB free, kept for the training")
     good = [r for r in rows if r["slide"] not in {*bad, *other}]; tmp.mkdir(parents=True, exist_ok=True); os.makedirs("tasks", exist_ok=True); task = "tasks/" + a.set.replace("-", "_") + ".csv"
     with open(task + ".part", "w", newline="") as f: w = csv.writer(f); w.writerow(["dataset", "slide_id", "patient_id", "split", "label"]); w.writerows([r["dataset"], r["slide"], r["patient"], r["split"], r["label"]] for r in good)
     os.replace(task + ".part", task)

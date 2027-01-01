@@ -1,5 +1,5 @@
 """What every run writes into its own folder, for run.py, dash.py and hf_upload.py. A killed job never leaves half a file."""
-import json, os, time
+import csv, json, os, time
 from pathlib import Path
 import numpy as np, torch
 
@@ -12,6 +12,15 @@ def put(path, write):
 def array(path, z):
     def write(f):
         with open(f, "wb") as o: np.save(o, z)
+    put(path, write)
+
+
+def answers(path, classes, parts):
+    """The answers for each slide, so any score or comparison can be worked out later. parts: (which part, its table rows, raw outputs)."""
+    def write(f):
+        with open(f, "w", newline="", encoding="utf-8") as o:
+            w = csv.writer(o); w.writerow(["part", "dataset", "slide_id", "patient_id", "label", "time", "event", *classes])
+            for part, rows, z in parts: w.writerows([part, *(r.get(k, "") for k in ("dataset", "slide_id", "patient_id", "label", "time", "event")), *(f"{float(v):.5g}" for v in q)] for r, q in zip(rows, z, strict=True))
     put(path, write)
 
 

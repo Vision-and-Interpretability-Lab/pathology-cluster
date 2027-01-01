@@ -429,7 +429,7 @@
   ],
   "gib": 22,
   "ram": 16,
-  "long": 6
+  "long": -1
  },
  {
   "name": "tuned-glioma-grade-fold2",
@@ -446,7 +446,7 @@
   ],
   "gib": 22,
   "ram": 16,
-  "long": 6
+  "long": -1
  },
  {
   "name": "tuned-glioma-grade-fold3",
@@ -463,7 +463,7 @@
   ],
   "gib": 22,
   "ram": 16,
-  "long": 6
+  "long": -1
  },
  {
   "name": "tuned-glioma-grade-fold4",
@@ -480,7 +480,7 @@
   ],
   "gib": 22,
   "ram": 16,
-  "long": 6
+  "long": -1
  },
  {
   "name": "tuned-glioma-grade-fold5",
@@ -497,7 +497,7 @@
   ],
   "gib": 22,
   "ram": 16,
-  "long": 6
+  "long": -1
  },
  {
   "name": "tuned-glioma-idh-lgg-only-fold1",
@@ -695,7 +695,7 @@
   ],
   "gib": 22,
   "ram": 16,
-  "long": 10
+  "long": -1
  },
  {
   "name": "tuned-glioma-idh-fold2",
@@ -713,7 +713,7 @@
   ],
   "gib": 22,
   "ram": 16,
-  "long": 10
+  "long": -1
  },
  {
   "name": "tuned-glioma-idh-fold3",
@@ -731,7 +731,7 @@
   ],
   "gib": 22,
   "ram": 16,
-  "long": 10
+  "long": -1
  },
  {
   "name": "tuned-glioma-idh-fold4",
@@ -749,7 +749,7 @@
   ],
   "gib": 22,
   "ram": 16,
-  "long": 10
+  "long": -1
  },
  {
   "name": "tuned-glioma-idh-fold5",
@@ -767,7 +767,7 @@
   ],
   "gib": 22,
   "ram": 16,
-  "long": 10
+  "long": -1
  },
  {
   "name": "tuned-glioma-1p19q-fold1",
@@ -966,7 +966,7 @@
   ],
   "gib": 22,
   "ram": 16,
-  "long": 18
+  "long": -1
  },
  {
   "name": "tuned-lung-type-fold2",
@@ -985,7 +985,7 @@
   ],
   "gib": 22,
   "ram": 16,
-  "long": 18
+  "long": -1
  },
  {
   "name": "tuned-lung-type-fold3",
@@ -1004,7 +1004,7 @@
   ],
   "gib": 22,
   "ram": 16,
-  "long": 18
+  "long": -1
  },
  {
   "name": "tuned-lung-type-fold4",
@@ -1023,7 +1023,7 @@
   ],
   "gib": 22,
   "ram": 16,
-  "long": 18
+  "long": -1
  },
  {
   "name": "tuned-lung-type-fold5",
@@ -1042,7 +1042,7 @@
   ],
   "gib": 22,
   "ram": 16,
-  "long": 18
+  "long": -1
  },
  {
   "name": "tuned-kidney-type-fold1",
@@ -1639,7 +1639,7 @@
    "breast-cells"
   ],
   "gib": 8,
-  "ram": 20,
+  "ram": 30,
   "long": 4
  },
  {
@@ -1747,7 +1747,7 @@
    "breast-cells"
   ],
   "gib": 16,
-  "ram": 20,
+  "ram": 30,
   "long": 8
  },
  {
@@ -1851,7 +1851,7 @@
    "breast-cells"
   ],
   "gib": 7,
-  "ram": 20,
+  "ram": 30,
   "long": 4
  },
  {
@@ -2037,7 +2037,7 @@
    "lymph-node"
   ],
   "gib": 12,
-  "ram": 30,
+  "ram": 45,
   "long": 5
  },
  {
@@ -2124,7 +2124,7 @@
    "dividing-cells"
   ],
   "gib": 8,
-  "ram": 20,
+  "ram": 30,
   "long": 4
  },
  {
@@ -2142,7 +2142,7 @@
    "dividing-cells"
   ],
   "gib": 16,
-  "ram": 20,
+  "ram": 30,
   "long": 8
  },
  {
@@ -2158,7 +2158,7 @@
    "dividing-cells"
   ],
   "gib": 7,
-  "ram": 20,
+  "ram": 30,
   "long": 4
  },
  {
@@ -2228,7 +2228,7 @@
   ],
   "gib": 11,
   "ram": 12,
-  "long": 5
+  "long": -1
  },
  {
   "name": "read-virchow-her2",
@@ -2246,7 +2246,7 @@
   ],
   "gib": 11,
   "ram": 12,
-  "long": 5
+  "long": -1
  },
  {
   "name": "read-midnight-her2",
@@ -2264,7 +2264,7 @@
   ],
   "gib": 11,
   "ram": 12,
-  "long": 5
+  "long": -1
  },
  {
   "name": "heads-her2-hoptimus",
@@ -2281,7 +2281,8 @@
    "her2-full"
   ],
   "gib": 4,
-  "ram": 10
+  "ram": 10,
+  "long": -1
  },
  {
   "name": "heads-her2-virchow",
@@ -2298,7 +2299,8 @@
    "her2-full"
   ],
   "gib": 4,
-  "ram": 10
+  "ram": 10,
+  "long": -1
  },
  {
   "name": "heads-her2-midnight",
@@ -2315,7 +2317,8 @@
    "her2-full"
   ],
   "gib": 4,
-  "ram": 10
+  "ram": 10,
+  "long": -1
  },
  {
   "name": "tuned-her2-fold1",
@@ -2333,7 +2336,7 @@
   ],
   "gib": 22,
   "ram": 16,
-  "long": 6
+  "long": -1
  },
  {
   "name": "tuned-her2-fold2",
@@ -2351,7 +2354,7 @@
   ],
   "gib": 22,
   "ram": 16,
-  "long": 6
+  "long": -1
  },
  {
   "name": "tuned-her2-fold3",
@@ -2369,7 +2372,7 @@
   ],
   "gib": 22,
   "ram": 16,
-  "long": 6
+  "long": -1
  },
  {
   "name": "tuned-her2-fold4",
@@ -2387,7 +2390,7 @@
   ],
   "gib": 22,
   "ram": 16,
-  "long": 6
+  "long": -1
  },
  {
   "name": "tuned-her2-fold5",
@@ -2405,7 +2408,7 @@
   ],
   "gib": 22,
   "ram": 16,
-  "long": 6
+  "long": -1
  },
  {
   "name": "read-virchow-breast",
@@ -2515,11 +2518,11 @@
   "ram": 10
  },
  {
-  "name": "tuned-breast-grade-fold1",
+  "name": "tuned-breast-grade-high-fold1",
   "group": "tuned-more",
-  "about": "H-optimus-0 tuned on breast cancer grade, fold 1 of 5",
+  "about": "H-optimus-0 tuned on breast cancer grade 3 or lower, fold 1 of 5",
   "script": "tune.py",
-  "flags": "--task breast_grade --arm tuned --fold 0 --weights bundle/models/h-optimus-0",
+  "flags": "--task breast_grade_high --arm tuned --fold 0 --weights bundle/models/h-optimus-0",
   "needs": [],
   "datasets": [],
   "models": [
@@ -2534,11 +2537,11 @@
   "long": 8
  },
  {
-  "name": "tuned-breast-grade-fold2",
+  "name": "tuned-breast-grade-high-fold2",
   "group": "tuned-more",
-  "about": "H-optimus-0 tuned on breast cancer grade, fold 2 of 5",
+  "about": "H-optimus-0 tuned on breast cancer grade 3 or lower, fold 2 of 5",
   "script": "tune.py",
-  "flags": "--task breast_grade --arm tuned --fold 1 --weights bundle/models/h-optimus-0",
+  "flags": "--task breast_grade_high --arm tuned --fold 1 --weights bundle/models/h-optimus-0",
   "needs": [],
   "datasets": [],
   "models": [
@@ -2553,11 +2556,11 @@
   "long": 8
  },
  {
-  "name": "tuned-breast-grade-fold3",
+  "name": "tuned-breast-grade-high-fold3",
   "group": "tuned-more",
-  "about": "H-optimus-0 tuned on breast cancer grade, fold 3 of 5",
+  "about": "H-optimus-0 tuned on breast cancer grade 3 or lower, fold 3 of 5",
   "script": "tune.py",
-  "flags": "--task breast_grade --arm tuned --fold 2 --weights bundle/models/h-optimus-0",
+  "flags": "--task breast_grade_high --arm tuned --fold 2 --weights bundle/models/h-optimus-0",
   "needs": [],
   "datasets": [],
   "models": [
@@ -2572,11 +2575,11 @@
   "long": 8
  },
  {
-  "name": "tuned-breast-grade-fold4",
+  "name": "tuned-breast-grade-high-fold4",
   "group": "tuned-more",
-  "about": "H-optimus-0 tuned on breast cancer grade, fold 4 of 5",
+  "about": "H-optimus-0 tuned on breast cancer grade 3 or lower, fold 4 of 5",
   "script": "tune.py",
-  "flags": "--task breast_grade --arm tuned --fold 3 --weights bundle/models/h-optimus-0",
+  "flags": "--task breast_grade_high --arm tuned --fold 3 --weights bundle/models/h-optimus-0",
   "needs": [],
   "datasets": [],
   "models": [
@@ -2591,11 +2594,11 @@
   "long": 8
  },
  {
-  "name": "tuned-breast-grade-fold5",
+  "name": "tuned-breast-grade-high-fold5",
   "group": "tuned-more",
-  "about": "H-optimus-0 tuned on breast cancer grade, fold 5 of 5",
+  "about": "H-optimus-0 tuned on breast cancer grade 3 or lower, fold 5 of 5",
   "script": "tune.py",
-  "flags": "--task breast_grade --arm tuned --fold 4 --weights bundle/models/h-optimus-0",
+  "flags": "--task breast_grade_high --arm tuned --fold 4 --weights bundle/models/h-optimus-0",
   "needs": [],
   "datasets": [],
   "models": [
@@ -2608,5 +2611,215 @@
   "gib": 22,
   "ram": 16,
   "long": 8
+ },
+ {
+  "name": "heads-kidney-grade-30-draw2",
+  "group": "heads",
+  "about": "Small heads on H-optimus-0: kidney grade with 30 training patients, draw 2 of 3",
+  "script": "train_heads.py",
+  "flags": "--task kidney_grade --features features/h-optimus-0 --patients 30 --draw 1",
+  "needs": [
+   "read-hoptimus-kidney"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 4,
+  "ram": 10
+ },
+ {
+  "name": "heads-kidney-grade-30-draw3",
+  "group": "heads",
+  "about": "Small heads on H-optimus-0: kidney grade with 30 training patients, draw 3 of 3",
+  "script": "train_heads.py",
+  "flags": "--task kidney_grade --features features/h-optimus-0 --patients 30 --draw 2",
+  "needs": [
+   "read-hoptimus-kidney"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 4,
+  "ram": 10
+ },
+ {
+  "name": "heads-kidney-grade-30-virchow",
+  "group": "heads",
+  "about": "Small heads on Virchow: kidney grade with 30 training patients, draw 1 of 3",
+  "script": "train_heads.py",
+  "flags": "--task kidney_grade --features features/virchow --patients 30",
+  "needs": [
+   "read-virchow-kidney"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 4,
+  "ram": 10
+ },
+ {
+  "name": "heads-kidney-grade-30-virchow-draw2",
+  "group": "heads",
+  "about": "Small heads on Virchow: kidney grade with 30 training patients, draw 2 of 3",
+  "script": "train_heads.py",
+  "flags": "--task kidney_grade --features features/virchow --patients 30 --draw 1",
+  "needs": [
+   "read-virchow-kidney"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 4,
+  "ram": 10
+ },
+ {
+  "name": "heads-kidney-grade-30-virchow-draw3",
+  "group": "heads",
+  "about": "Small heads on Virchow: kidney grade with 30 training patients, draw 3 of 3",
+  "script": "train_heads.py",
+  "flags": "--task kidney_grade --features features/virchow --patients 30 --draw 2",
+  "needs": [
+   "read-virchow-kidney"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 4,
+  "ram": 10
+ },
+ {
+  "name": "heads-kidney-grade-100-draw2",
+  "group": "heads",
+  "about": "Small heads on H-optimus-0: kidney grade with 100 training patients, draw 2 of 3",
+  "script": "train_heads.py",
+  "flags": "--task kidney_grade --features features/h-optimus-0 --patients 100 --draw 1",
+  "needs": [
+   "read-hoptimus-kidney"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 4,
+  "ram": 10
+ },
+ {
+  "name": "heads-kidney-grade-100-draw3",
+  "group": "heads",
+  "about": "Small heads on H-optimus-0: kidney grade with 100 training patients, draw 3 of 3",
+  "script": "train_heads.py",
+  "flags": "--task kidney_grade --features features/h-optimus-0 --patients 100 --draw 2",
+  "needs": [
+   "read-hoptimus-kidney"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 4,
+  "ram": 10
+ },
+ {
+  "name": "heads-kidney-grade-100-virchow",
+  "group": "heads",
+  "about": "Small heads on Virchow: kidney grade with 100 training patients, draw 1 of 3",
+  "script": "train_heads.py",
+  "flags": "--task kidney_grade --features features/virchow --patients 100",
+  "needs": [
+   "read-virchow-kidney"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 4,
+  "ram": 10
+ },
+ {
+  "name": "heads-kidney-grade-100-virchow-draw2",
+  "group": "heads",
+  "about": "Small heads on Virchow: kidney grade with 100 training patients, draw 2 of 3",
+  "script": "train_heads.py",
+  "flags": "--task kidney_grade --features features/virchow --patients 100 --draw 1",
+  "needs": [
+   "read-virchow-kidney"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 4,
+  "ram": 10
+ },
+ {
+  "name": "heads-kidney-grade-100-virchow-draw3",
+  "group": "heads",
+  "about": "Small heads on Virchow: kidney grade with 100 training patients, draw 3 of 3",
+  "script": "train_heads.py",
+  "flags": "--task kidney_grade --features features/virchow --patients 100 --draw 2",
+  "needs": [
+   "read-virchow-kidney"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 4,
+  "ram": 10
+ },
+ {
+  "name": "heads-kidney-grade-300-draw2",
+  "group": "heads",
+  "about": "Small heads on H-optimus-0: kidney grade with 300 training patients, draw 2 of 3",
+  "script": "train_heads.py",
+  "flags": "--task kidney_grade --features features/h-optimus-0 --patients 300 --draw 1",
+  "needs": [
+   "read-hoptimus-kidney"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 4,
+  "ram": 10
+ },
+ {
+  "name": "heads-kidney-grade-300-draw3",
+  "group": "heads",
+  "about": "Small heads on H-optimus-0: kidney grade with 300 training patients, draw 3 of 3",
+  "script": "train_heads.py",
+  "flags": "--task kidney_grade --features features/h-optimus-0 --patients 300 --draw 2",
+  "needs": [
+   "read-hoptimus-kidney"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 4,
+  "ram": 10
+ },
+ {
+  "name": "heads-kidney-grade-300-virchow",
+  "group": "heads",
+  "about": "Small heads on Virchow: kidney grade with 300 training patients, draw 1 of 3",
+  "script": "train_heads.py",
+  "flags": "--task kidney_grade --features features/virchow --patients 300",
+  "needs": [
+   "read-virchow-kidney"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 4,
+  "ram": 10
+ },
+ {
+  "name": "heads-kidney-grade-300-virchow-draw2",
+  "group": "heads",
+  "about": "Small heads on Virchow: kidney grade with 300 training patients, draw 2 of 3",
+  "script": "train_heads.py",
+  "flags": "--task kidney_grade --features features/virchow --patients 300 --draw 1",
+  "needs": [
+   "read-virchow-kidney"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 4,
+  "ram": 10
+ },
+ {
+  "name": "heads-kidney-grade-300-virchow-draw3",
+  "group": "heads",
+  "about": "Small heads on Virchow: kidney grade with 300 training patients, draw 3 of 3",
+  "script": "train_heads.py",
+  "flags": "--task kidney_grade --features features/virchow --patients 300 --draw 2",
+  "needs": [
+   "read-virchow-kidney"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 4,
+  "ram": 10
  }
 ]

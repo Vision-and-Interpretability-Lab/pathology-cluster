@@ -25,7 +25,7 @@ conv = lambda a, b: nn.Sequential(nn.Conv2d(a, b, 3, padding=1, bias=False), nn.
 class Net(nn.Module):
     def __init__(self, a, outs):
         super().__init__(); self.arm = a.arm
-        if a.arm == "scratch": self.body = timm.create_model("resnet34", pretrained=False, features_only=True, out_indices=(1, 2, 3, 4)); dims, look = self.body.feature_info.channels(), IMAGENET
+        if a.arm == "scratch": self.body = timm.create_model(f"local-dir:{a.weights}" if a.weights else "resnet34", pretrained=bool(a.weights), features_only=True, out_indices=(1, 2, 3, 4)); dims, look = self.body.feature_info.channels(), IMAGENET
         else:
             self.body = timm.create_model("vit_tiny_patch16_224", num_classes=0) if a.tiny else timm.create_model(f"local-dir:{a.weights}", pretrained=True, init_values=1e-5, dynamic_img_size=False)
             self.body.requires_grad_(False); look, n = HOPT, len(self.body.blocks); self.take = [n * i // 4 - 1 for i in (1, 2, 3, 4)]; dims = [self.body.num_features] * 4
@@ -64,6 +64,8 @@ def main():
     opt = torch.optim.AdamW([dict(params=small, lr=3e-4 if a.arm == "scratch" else 1e-4), dict(params=large, lr=3e-4)] if small else large, lr=3e-4, weight_decay=.05)
     known = [x["train"][i] for i in np.random.default_rng(1).permutation(len(x["train"]))[:max(20, min(len(x["validation"]), 100))]]      # some training pictures, scored like the held-out ones
 
+    norms = []
+
     def step():
         xs, ys = [], []
         for i in rng.integers(len(x["train"]), size=a.batch):
@@ -74,7 +76,7 @@ def main():
         with amp(): o = m(q)
         o = o.float(); ok = (t != 255)[:, None]; pr = o.softmax(1) * ok; hot = F.one_hot(t.where(t != 255, 0), len(names)).permute(0, 3, 1, 2) * ok; there = hot.sum((0, 2, 3)) > 0
         d = 1 - ((2 * (pr * hot).sum((0, 2, 3)) + 1) / (pr.sum((0, 2, 3)) + hot.sum((0, 2, 3)) + 1))[there].mean() if there.any() else 0.
-        loss = (F.cross_entropy(o, t, w, ignore_index=255) if ok.any() else o.sum() * 0) + d; opt.zero_grad(); finite(loss).backward(); nn.utils.clip_grad_norm_(small + large, 1.); opt.step(); return float(loss.detach())
+        loss = (F.cross_entropy(o, t, w, ignore_index=255) if ok.any() else o.sum() * 0) + d; opt.zero_grad(); finite(loss).backward(); norms.append(float(nn.utils.clip_grad_norm_(small + large, 1.))); opt.step(); return float(loss.detach())
 
     @torch.inference_mode()
     def answer(q):                                               # overlapping windows over the whole picture, averaged
@@ -84,13 +86,17 @@ def main():
             for (h, v), r in zip(at[i:i + 32], z.float().softmax(1)): o[:, h:h + S, v:v + S] += r
         return o
 
-    def judge(items):
+    def judge(items, each=None):
+        """each: a list that gets one table and one loss for every picture."""
         table = np.zeros((len(names),) * 2, np.int64)
-        for q, t in items: t, g = t.numpy(), answer(q).argmax(0).cpu().numpy(); ok = t != 255; table += np.bincount(t[ok].astype(int) * len(names) + g[ok], minlength=len(names) ** 2).reshape(len(names), -1)
+        for q, t in items:
+            p = answer(q); right = (p / p.sum(0)).gather(0, t.to(DEV).long().clamp(max=len(names) - 1)[None])[0].clamp(min=1e-6).log().neg().cpu().numpy(); t, g = t.numpy(), p.argmax(0).cpu().numpy(); ok = t != 255
+            one = np.bincount(t[ok].astype(int) * len(names) + g[ok], minlength=len(names) ** 2).reshape(len(names), -1); table += one
+            if each is not None: each.append((one, float(right[ok].mean()) if ok.any() else None))
         return table
 
     @torch.inference_mode()
-    def found(items, near=30):
+    def found(items, near=30, each=None):
         """For dividing cells: how many are found, and how many alarms are right? A find counts within 30 pixels of a marked cell."""
         from scipy import ndimage
         hit = alarms = real = 0
@@ -98,10 +104,11 @@ def main():
         def spots(z, least):
             l, n = ndimage.label(z); return [c for c, k in zip(ndimage.center_of_mass(z, l, range(1, n + 1)), np.bincount(l.ravel())[1:]) if k >= least] if n else []
         for q, t in items:
-            t = t.numpy(); a, b = spots(answer(q).argmax(0).cpu().numpy() == 1, 200), spots(t == 1, 1); alarms += len(a); real += len(b); left = list(b)
+            t = t.numpy(); a, b = spots(answer(q).argmax(0).cpu().numpy() == 1, 200), spots(t == 1, 1); alarms += len(a); real += len(b); left = list(b); was = hit
             for c in a:
                 k = min(range(len(left)), key=lambda i: np.hypot(c[0] - left[i][0], c[1] - left[i][1]), default=None)
                 if k is not None and np.hypot(c[0] - left[k][0], c[1] - left[k][1]) <= near: hit += 1; left.pop(k)
+            if each is not None: each.append((len(b), len(a), hit - was))
         return dict(f1=2 * hit / max(1, alarms + real), found=hit / max(1, real), right_alarms=hit / max(1, alarms), marked=real)
     main_score = lambda d: float(np.mean([q for q in d if q is not None]))
 
@@ -117,16 +124,19 @@ def main():
     for e in range(e0, a.epochs):
         if wait >= a.patience and e >= min(15, a.epochs): break
         if a.stop_ep and e >= a.stop_ep: return
-        m.train(); t0 = time.time(); total = 0.
+        m.train(); t0 = time.time(); total = 0.; norms.clear()
         for it in range(a.steps): total += step(); run.progress(e, it + 1, a.steps)
-        d = dice(judge(x["validation"])); s = main_score(d); seen = main_score(dice(judge(known)))
+        pics = []; d = dice(judge(x["validation"], pics)); s = main_score(d); seen = main_score(dice(judge(known)))
         if s > best: best, wait, state = s, 0, mine()
         else: wait += 1
-        run.log(ep=e, loss=round(total / a.steps, 4), sec=round(time.time() - t0, 1), score=round(s, 4), best=round(best, 4), train_score=round(seen, 4), gap=round(seen - s, 4), dice=[q if q is None else round(q, 4) for q in d])
+        run.log(ep=e, loss=round(total / a.steps, 4), sec=round(time.time() - t0, 1), score=round(s, 4), best=round(best, 4), train_score=round(seen, 4), gap=round(seen - s, 4), dice=[q if q is None else round(q, 4) for q in d], held_loss=round(float(np.mean([l for _, l in pics if l is not None])), 4), lr=[g["lr"] for g in opt.param_groups], grad=round(float(np.mean(norms)), 4), grad_most=round(max(norms), 4), clipped=round(float(np.mean(np.array(norms) > 1)), 3))
         run.save(dict(model=mine(), opt=opt.state_dict(), ep=e, best=best, state=state, wait=wait, rng=rng.bit_generator.state, torch=torch.get_rng_state(), cuda=torch.cuda.get_rng_state() if DEV == "cuda" else None))
         print("epoch", e + 1, "loss %.3f" % (total / a.steps), "dice %.3f" % s, "on training pictures %.3f" % seen, "best %.3f" % best, flush=True)
-    stage("scoring the validation pictures"); m.load_state_dict(state, strict=False); run.save(state, "best.pt"); table = judge(x["validation"]); d = dice(table); seen = max(run.lines(), key=lambda l: l["score"])["train_score"]; warn = warnings(seen, main_score(d))
-    (run.d / "result.json").write_text(json.dumps(dict(set=a.set, arm=a.arm, answers=names, mean_dice=main_score(d), training=seen, warnings=warn, dice=dict(zip(names, d)), **({"finds": found(x["validation"])} if "dividing cell" in names else {}), truth_by_answer=table.tolist()), indent=1)); print(a.set, a.arm, {k: q and round(q, 3) for k, q in zip(names, d)}, flush=True); run.done()
+    stage("scoring the validation pictures"); m.load_state_dict(state, strict=False); run.save(state, "best.pt"); pics, cells = [], []; table = judge(x["validation"], pics); finds = {"finds": found(x["validation"], each=cells)} if "dividing cell" in names else {}; d = dice(table); seen = max(run.lines(), key=lambda l: l["score"])["train_score"]; warn = warnings(seen, main_score(d))
+    with open(run.d / "pictures.csv", "w", newline="") as f:      # one line for each picture, so a range by patient or by tumour type can be worked out later
+        w = csv.writer(f); w.writerow(["name", "group", "loss", *(["marked", "alarms", "hits"] if cells else []), *(f"{t} -> {g}" for t in names for g in names)])
+        for i, (r, (t, l)) in enumerate(zip(part["validation"], pics)): w.writerow([r["name"], r["group"], l, *(cells[i] if cells else ()), *t.ravel().tolist()])
+    (run.d / "result.json").write_text(json.dumps(dict(set=a.set, arm=a.arm, answers=names, mean_dice=main_score(d), training=seen, warnings=warn, dice=dict(zip(names, d)), **finds, truth_by_answer=table.tolist()), indent=1)); print(a.set, a.arm, {k: q and round(q, 3) for k, q in zip(names, d)}, flush=True); run.done()
 
 
 if __name__ == "__main__": main()

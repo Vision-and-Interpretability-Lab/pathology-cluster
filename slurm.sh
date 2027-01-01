@@ -54,7 +54,7 @@ hf_setup() {  # uploads never use a login saved on the machine
 }
 uploads() {  # the jobs upload by themselves; this steps in from the login node when the GPU machine can't (no internet)
   export PY NAME
-  nohup bash -c 'while [ -n "$(squeue -h -u "$USER" -n "$NAME")" ]; do "$PY" hf_upload.py backup; sleep 60; done; "$PY" hf_upload.py all' >> runs/hf.log 2>&1 < /dev/null &
+  nohup bash -c 'while [ -n "$(squeue -h -u "$USER" -n "$NAME")" ]; do "$PY" hf_upload.py backup; sleep 60; done; "$PY" hf_upload.py all' >> runs/hf.log 2>&1 < /dev/null 8>&- &
 }
 case "${1:-}" in
   go)    export NAME PART TIME; exec bash go.sh "${@:2}" ;;
@@ -75,7 +75,9 @@ case "${1:-}" in
     ready
     N="${2:-}"; [[ "$N" =~ ^[1-8]$ ]] || { echo "First the number of GPUs, 1 to 8, then the names: bash slurm.sh start 8 all"; exit 1; }
     JOBS="${JOBS:-$([ "$N" -ge 3 ] && echo 3 || echo 4)}"
-    if [ -n "$(squeue -h -u "$USER" -n $NAME)" ]; then   # no second job: the running one, or the next one to start, takes these along
+    exec 8> runs/submit.lock; flock 8   # one start at a time, so none loses the runs another adds
+    Q="$(squeue -h -u "$USER" -n $NAME)" || { echo "Slurm does not answer"; exit 1; }
+    if [ -n "$Q" ]; then   # no second job: the running one, or the next one to start, takes these along
       PLAN="$("$PY" run.py --plan "${@:3}")" || exit 1
       { cat runs/added.txt 2>/dev/null; tr + '\n' <<< "$PLAN"; } | sort -u > runs/added.part && mv runs/added.part runs/added.txt
       echo "Already queued or running, so nothing new was submitted. A running job takes these runs along as soon as it has room."; exit 0

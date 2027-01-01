@@ -7,9 +7,10 @@ repeated. A run with "needs" waits for those runs, and is given up if one of the
     python run.py --plan [NAME ...]     only say what would run
     python run.py --sets NAME ...       the picture sets and other data these runs still need
     python run.py --ready NAME ...      the runs whose data is here
+    python run.py --failed NAME ...     the runs that were given up
 Data may still be arriving while a job trains: new runs join the job as `slurm.sh start` adds them.
 """
-import json, os, platform, subprocess, sys, threading, time, urllib.error, urllib.request
+import glob, hashlib, json, os, platform, shutil, subprocess, sys, threading, time, urllib.error, urllib.request
 try:
     import fcntl
 except ImportError:   # Windows
@@ -29,6 +30,24 @@ mutex, running, given_up, told, good = threading.Lock(), {}, set(), set(), set()
 seen, pids, began, SPARE = {}, {}, {}, 2   # GiB left free on every GPU
 mutex_table = threading.Lock()
 done = lambda n: os.path.exists(f"{RUNS}/{n}/DONE")
+CODE = hashlib.sha1(b"".join(open(f, "rb").read() for f in sorted(glob.glob(f"{ROOT}/src/*.py")))).hexdigest()
+
+
+def tries(n, now=None):
+    """How often this run has failed with this code, over all jobs. New code starts from 0. now: write it down."""
+    p = f"{RUNS}/{n}/fails.json"
+    if now is not None:
+        json.dump(dict(code=CODE, n=now), open(p, "w"))
+    try:
+        d = json.load(open(p))
+        return d["n"] if d["code"] == CODE else 0
+    except (OSError, ValueError, KeyError):
+        return 0
+
+
+def dead(n):
+    """Failed for good, or needs one that has."""
+    return not done(n) and (tries(n) >= MAX_FAILS or any(dead(g) for g in JOBS[n]["needs"]))
 
 
 def chosen(names):
@@ -92,18 +111,38 @@ def gpus():
 
 
 def state(n, **kw):
-    with open(f"{RUNS}/{n}/state.tmp", "w") as f:
-        json.dump(dict(kw, desc=JOBS[n]["about"], t=time.time(), host=platform.node()), f)
     try:
+        with open(f"{RUNS}/{n}/state.tmp", "w") as f:
+            json.dump(dict(kw, desc=JOBS[n]["about"], t=time.time(), host=platform.node()), f)
         os.replace(f"{RUNS}/{n}/state.tmp", f"{RUNS}/{n}/state.json")
-    except PermissionError:   # Windows, when another copy writes it at the same moment
-        pass
+    except OSError as e:   # only for the dashboard: a full disk must not stop the queue, nor Windows, when another copy writes it at the same moment
+        say(f"{n}: state not written: {e}")
+
+
+def origin(n, gpu):
+    """One line for each try in origin.jsonl: which code, packages, table and weights. `git pull` can change the code between two tries of a run."""
+    import importlib.metadata   # here, since the page also loads this file on the login machine, with an older Python
+    try:
+        sha = lambda p: hashlib.sha256(open(p, "rb").read()).hexdigest()[:16]
+        f = JOBS[n]["flags"].split(); opt = lambda k: f[f.index(k) + 1] if k in f else None
+        table = f"{ROOT}/tasks/{opt('--task')}.csv" if opt("--task") else f"{ROOT}/prepared/{opt('--set') or 'tumour-map'}/index.csv" if JOBS[n]["script"] != "embed.py" else f"{ROOT}/data/pathology-slide-tiles/slides.csv"
+        git = subprocess.run(["git", "-c", f"safe.directory={ROOT}", "-C", ROOT, "log", "-1", "--format=%H"], capture_output=True, text=True).stdout.strip() if shutil.which("git") else ""
+        d = dict(t=time.time(), host=platform.node(), slurm=os.environ.get("SLURM_JOB_ID"), gpu=gpu, commit=git, code={os.path.relpath(p, ROOT): sha(p) for p in sorted(glob.glob(f"{ROOT}/*.py") + glob.glob(f"{ROOT}/src/*.py"))},
+                 command=command(n)[1:], table=os.path.relpath(table, ROOT), table_sha=sha(table), python=platform.python_version(), packages={x.metadata["Name"]: x.version for x in importlib.metadata.distributions()},
+                 weights={p: s for part in json.load(open(f"{ROOT}/bundle/checked.json")).values() for p, s in part.items() if opt("--weights") and p.startswith(opt("--weights")[7:] + "/")})
+        with open(f"{RUNS}/{n}/origin.jsonl", "a") as o:
+            o.write(json.dumps(d) + "\n")
+        if JOBS[n]["script"] != "embed.py":
+            shutil.copyfile(table, f"{RUNS}/{n}/table.csv")
+    except Exception as e:   # never a reason not to train
+        say(f"{n}: origin not saved: {type(e).__name__}: {e}")
 
 
 def do(n, gpu):
     drop = ("RANK", "WORLD_SIZE", "LOCAL_RANK", "HF_TOKEN", "HF_READ_TOKEN")   # a cluster may set the first three; training never needs a key
     env = {k: v for k, v in os.environ.items() if k not in drop}
     state(n, status="training", gpu=gpu)
+    origin(n, gpu)
     with open(f"{RUNS}/{n}/train.log", "a") as f:
         f.write(f"\n+ {' '.join(command(n))}\n")
         f.flush()
@@ -111,7 +150,7 @@ def do(n, gpu):
                              env=dict(env, CUDA_VISIBLE_DEVICES=gpu, PYTHONUNBUFFERED="1", HF_HUB_OFFLINE="1", OMP_NUM_THREADS="4"))
         pids[n] = p.pid
         rc = p.wait()
-        pids.pop(n)
+        pids.pop(n, None)
     return rc == 0 and done(n)
 
 
@@ -134,7 +173,7 @@ def waits(n, names):
 
 def ram():
     """GiB of ordinary memory still free for this job. Slurm's own limit counts where there is one."""
-    if os.environ.get("SLURM_MEM_PER_NODE", "").isdigit():
+    if os.environ.get("SLURM_MEM_PER_NODE", "").isdigit() and int(os.environ["SLURM_MEM_PER_NODE"]) > 65536:   # a Slurm that doesn't track memory says 0
         return int(os.environ["SLURM_MEM_PER_NODE"]) / 1024 - sum(JOBS[n].get("ram", 8) for n in running)
     try:
         free = [int(l.split()[1]) / 2**20 for l in open("/proc/meminfo") if l.startswith("MemAvailable")][0]
@@ -175,10 +214,14 @@ def take(names, gpu, gib, fails):
             if n in running or n in given_up or done(n) or waits(n, names):
                 continue
             need = JOBS[n].get("gib", 1e9) * 1.5 ** fails.get(n, 0)   # one that failed may have run out of memory: give it more room
-            if here and (sum(here) + need > gib - SPARE or JOBS[n].get("ram", 8) > ram() - 4):
+            if here and sum(here) + need > gib - SPARE or running and JOBS[n].get("ram", 8) > ram() - 16:   # too much ordinary memory ends the whole job, so that counts on an empty GPU too
                 continue
-            os.makedirs(f"{RUNS}/{n}", exist_ok=True)
-            f = open(f"{RUNS}/{n}/lock", "w")
+            try:
+                os.makedirs(f"{RUNS}/{n}", exist_ok=True)
+                f = open(f"{RUNS}/{n}/lock", "w")
+            except OSError as e:   # a full disk: try again later
+                say(f"{n}: can't start: {e}")
+                return None
             try:
                 fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB) if fcntl else msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
             except (BlockingIOError, PermissionError):   # another run.py (a second allocation) has it
@@ -242,14 +285,32 @@ def table():
             os.replace(f"{RUNS}/scores.part", f"{RUNS}/scores.txt")
 
 
-def uploader(mode="due"):
-    """hf_upload.py in its own process, so a slow or failed upload never touches the training. "due" runs for as long as the queue does."""
+def upload(mode, limit=None):
+    with open(f"{RUNS}/hf.log", "a") as f:
+        try:
+            return subprocess.run([sys.executable, f"{ROOT}/hf_upload.py", mode], stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, timeout=limit).returncode == 0
+        except subprocess.TimeoutExpired:
+            return False
+
+
+def uploader():
+    """hf_upload.py in its own process, so a slow or failed upload never touches the training."""
     while os.environ.get("HF_TOKEN") and os.path.exists(f"{RUNS}/.hf/config.json"):
-        with open(f"{RUNS}/hf.log", "a") as f:
-            subprocess.run([sys.executable, f"{ROOT}/hf_upload.py", mode], stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
-        if mode != "due":
-            return
+        upload("due")
         time.sleep(60)
+
+
+def deliver(most=3600):
+    """At the end of a job: the GPUs are given back once everything is on Hugging Face and checked. If Hugging Face is down for an hour, the login machine goes on with it."""
+    if not os.environ.get("HF_TOKEN") or not os.path.exists(f"{RUNS}/.hf/config.json"):
+        return
+    end = time.time() + most
+    while time.time() < end:
+        if upload("all", max(60, end - time.time())):
+            return say("everything is uploaded and checked, giving back the GPUs")
+        say("the upload is not complete yet, trying again in a minute")
+        time.sleep(60)
+    say("no complete upload within an hour. Everything is still on the disk, and the login machine goes on with it")
 
 
 def page():
@@ -279,6 +340,15 @@ def grow(names):
         say(f"{len(new)} more runs joined: {', '.join(new)}")
 
 
+def no_room(n):
+    """Did this run end because nothing more could be written?"""
+    try:
+        with open(f"{RUNS}/{n}/train.log", errors="replace") as f:
+            return shutil.disk_usage(ROOT).free < 1e9 or any(s in l for l in f.readlines()[-30:] for s in ("No space left on device", "Disk quota exceeded", "PytorchStreamWriter failed", "iostream_category error"))
+    except OSError:
+        return True
+
+
 def worker(gpu, name, gib, names, fails):
     while True:
         t = take(names, gpu, gib, fails)
@@ -295,26 +365,41 @@ def worker(gpu, name, gib, names, fails):
         except Exception as e:   # a full disk, a missing file: count it, keep the other GPUs going
             ok = False
             say(f"{n}: {type(e).__name__}: {e}")
-        with mutex:
-            if ok:
-                good.add(n)
-                say(f"GPU {gpu}: {n} finished")
-                threading.Thread(target=table, daemon=True).start()
-                state(n, status="finished")
-                summary(n)
-            else:
-                fails[n] = fails.get(n, 0) + 1
-                say(f"{n} FAILED ({fails[n]} of {MAX_FAILS}), see: bash slurm.sh log {n}")
-                if fails[n] >= MAX_FAILS:
-                    given_up.add(n)
-                state(n, status="failed" if n in given_up else "retrying")
-                if len(fails) >= 3 and not good and not any(os.path.exists(f"{RUNS}/{m}/log.jsonl") and os.path.getsize(f"{RUNS}/{m}/log.jsonl") for m in names):   # not one bad run but something wrong with all of them
-                    why = f"The first {len(fails)} runs all failed, so nothing more is started. Last lines of {n}:\n" + "".join(open(f"{RUNS}/{n}/train.log", errors="replace").readlines()[-15:])
-                    open(f"{RUNS}/STOPPED", "w").write(why)
-                    say(why)
-                    given_up.update(names)
-            running.pop(n, None)
-        lock.close()
+        full = not ok and no_room(n)
+        try:
+            with mutex:
+                if full:
+                    say(f"{n}: the disk or the quota is full. Not counted as a failure, it goes on from its last saved point when there is space")
+                    state(n, status="retrying")
+                elif ok:
+                    good.add(n)
+                    say(f"GPU {gpu}: {n} finished")
+                    threading.Thread(target=table, daemon=True).start()
+                    state(n, status="finished")
+                    summary(n)
+                else:
+                    fails[n] = fails.get(n, 0) + 1
+                    try:
+                        tries(n, fails[n])
+                    except OSError:
+                        pass
+                    say(f"{n} FAILED ({fails[n]} of {MAX_FAILS}), see: bash slurm.sh log {n}")
+                    if fails[n] >= MAX_FAILS:
+                        given_up.add(n)
+                    state(n, status="failed" if n in given_up else "retrying")
+                    if len({JOBS[m]["script"] for m in names if fails.get(m)}) >= 2 and sum(map(bool, fails.values())) >= 3 and not good and not any(os.path.exists(f"{RUNS}/{m}/log.jsonl") and os.path.getsize(f"{RUNS}/{m}/log.jsonl") for m in names):   # not one bad script, whose runs are given up one by one, but something wrong with all of them
+                        why = f"The first {sum(map(bool, fails.values()))} runs all failed, so nothing more is started. Last lines of {n}:\n" + "".join(open(f"{RUNS}/{n}/train.log", errors="replace").readlines()[-15:])
+                        open(f"{RUNS}/STOPPED", "w").write(why)
+                        say(why)
+                        given_up.update(names)
+        except Exception as e:   # a full disk while writing any of this
+            say(f"{n}: {type(e).__name__}: {e}")
+        finally:   # always, or the other GPUs would wait for it forever
+            with mutex:
+                running.pop(n, None)
+            lock.close()
+        if full:
+            time.sleep(300)
 
 
 def on_hf(n, top={}):
@@ -353,6 +438,9 @@ def plan(names):
         if not done(n) and n not in can:
             note(f"  LATER  {n:<36} waits for data: {', '.join(unprepared(n) or JOBS[n]['needs'])}")
             continue
+        if dead(n):
+            note(f"  FAILED {n:<36} {MAX_FAILS} times, or a run it needs. Why: bash slurm.sh log {n}")
+            continue
         started, hf = os.path.exists(f"{RUNS}/{n}/log.jsonl"), []
         if not done(n) and not started:
             hf = on_hf(n)
@@ -379,6 +467,8 @@ if __name__ == "__main__":
         sys.exit(print(" ".join(sorted({s for n in chosen(sys.argv[2:]) if not done(n) for s in unprepared(n)}))))
     if sys.argv[1:2] == ["--ready"]:
         sys.exit(print(" ".join(n for n in chosen(sys.argv[2:]) if ready(n))))
+    if sys.argv[1:2] == ["--failed"]:
+        sys.exit(print(", ".join(n for n in chosen(sys.argv[2:]) if dead(n))))
     if sys.argv[1:2] == ["--plan"]:
         plan(sys.argv[2:])
         sys.exit()
@@ -389,14 +479,23 @@ if __name__ == "__main__":
         sys.exit("An earlier job stopped because its first runs all failed: runs/STOPPED. Starting again with slurm.sh clears this.")
     g = gpus()
     os.makedirs(RUNS, exist_ok=True)
+    given_up.update(n for n in JOBS if dead(n))
     say(f"{', '.join(names)}, {len(g)} GPU(s): " + ", ".join(f"{i} = {n}, {m:.0f} GiB" for i, n, m in g))
     threading.Thread(target=usage, args=([x[0] for x in g],), daemon=True).start()
     threading.Thread(target=heartbeat, daemon=True).start()
     threading.Thread(target=uploader, daemon=True).start()
     threading.Thread(target=page, daemon=True).start()
-    th = [threading.Thread(target=worker, args=(*x, names, fails)) for fails in [{}] for x in g for _ in range(SIDE)]
-    [t.start() for t in th]
-    [t.join() for t in th]
-    say("QUEUE DONE" if all(map(done, names)) else "QUEUE ENDED" + (f", gave up on: {', '.join(sorted(given_up))}" if given_up else ""))
-    uploader("all")
-    sys.exit(bool(given_up))
+    fails, left = {n: tries(n) for n in JOBS}, lambda: [n for n in names if not done(n) and n not in given_up]
+    while True:
+        th = [threading.Thread(target=worker, args=(*x, names, fails)) for x in g for _ in range(SIDE)]
+        [t.start() for t in th]
+        [t.join() for t in th]
+        say("QUEUE DONE" if all(map(done, names)) else "QUEUE ENDED" + (f", gave up on: {', '.join(sorted(given_up & set(names)))}" if given_up else ""))
+        last = threading.Thread(target=deliver, daemon=True)
+        last.start()
+        while last.is_alive() and not left():   # runs whose data arrives during the last upload start at once
+            grow(names)
+            time.sleep(5)
+        if not left():
+            break
+    sys.exit(bool(given_up & set(names)))

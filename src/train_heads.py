@@ -13,7 +13,7 @@ import numpy as np, torch, torch.nn as nn, torch.nn.functional as F
 from safetensors.torch import load_file
 from sklearn.metrics import roc_auc_score, balanced_accuracy_score, confusion_matrix
 from fair import chances, finite, folds, site, unit, warnings, within
-from keep import Run, array, put
+from keep import Run, answers, array, put
 
 POOLS, SEEDS, FOLDS = ("attention", "max", "mean"), 3, 5
 DEV = "cuda" if torch.cuda.is_available() else "cpu"
@@ -112,20 +112,20 @@ def train_one(d, tr, va, pool, seed, a):
     opt = torch.optim.AdamW(m.parameters(), lr=1e-4 if d.surv else 3e-4, weight_decay=1e-2)
     k = max(8, int(np.median([len(d.x[i]) for i in tr])) // 2)
     w = chances(d.y[tr], d.site[tr])
-    best, state, wait = -1, None, 0
+    best, state, wait, curve = -1, None, 0, []
     for epoch in range(a.epochs):
-        m.train()
-        for _ in range(max(1, len(tr) // a.batch)):
+        m.train(); total, norms = [], []
+        for _ in range(max(40, len(tr) // a.batch)):               # as many steps for few patients as for many, and about as many as a tuned run gets
             i = rng.choice(tr, a.batch, p=w, replace=not d.surv or len(tr) < a.batch); o = m(*d.batch(i, k, rng))
             if d.surv: loss = cox(o[:, 0], torch.tensor(d.time[i], device=DEV), torch.tensor(d.y[i], device=DEV).float())
             else: loss = F.cross_entropy(o, torch.tensor(d.y[i], device=DEV), label_smoothing=.05)
-            opt.zero_grad(); finite(loss).backward(); nn.utils.clip_grad_norm_(m.parameters(), 1.); opt.step()
-        s = main_score(scores(predict(m, d, va), d, va)); s = 0 if np.isnan(s) else s
+            opt.zero_grad(); finite(loss).backward(); norms.append(float(nn.utils.clip_grad_norm_(m.parameters(), 1.))); opt.step(); total.append(float(loss.detach()))
+        s = main_score(scores(predict(m, d, va), d, va)); s = 0 if np.isnan(s) else s; curve.append([round(float(np.mean(total)), 4), round(float(s), 4), round(max(norms), 3)])      # loss, score on the held-out fold, biggest gradient
         if s > best: best, wait, state = s, 0, {q: v.detach().cpu().clone() for q, v in m.state_dict().items()}
         else:
             wait += 1
             if wait >= 10: break
-    m.load_state_dict(state); m.rounds = epoch + 1; m.known = main_score(scores(predict(m, d, tr), d, tr)); return m, best
+    m.load_state_dict(state); m.rounds, m.curve = epoch + 1, curve; m.known = main_score(scores(predict(m, d, tr), d, tr)); return m, best
 
 
 def fit(a):
@@ -133,26 +133,26 @@ def fit(a):
     if set(d.unit) & set(v.unit): raise SystemExit("A patient or a TCGA hospital is in both training and validation. Fix the split first.")
     name = a.task
     if a.patients:                                                # for the curve: how much does each extra patient help?
-        rng, keep = np.random.default_rng(0), []
+        rng, keep = np.random.default_rng(a.draw), []
         for c in np.unique(d.y):
             who = np.unique(d.group[d.y == c]); n = max(FOLDS, round(a.patients * len(who) / len(np.unique(d.group)))); keep += list(np.flatnonzero(np.isin(d.group, rng.permutation(who)[:n]) & (d.y == c)))
-        keep = np.sort(keep); d.x = [d.x[i] for i in keep]; d.y, d.time, d.group, d.ds, d.site, d.unit = d.y[keep], d.time[keep], d.group[keep], d.ds[keep], d.site[keep], d.unit[keep]; name += f"_{a.patients}_patients"
+        keep = np.sort(keep); d.x = [d.x[i] for i in keep]; d.y, d.time, d.group, d.ds, d.site, d.unit, d.rows = d.y[keep], d.time[keep], d.group[keep], d.ds[keep], d.site[keep], d.unit[keep], [d.rows[i] for i in keep]; name += f"_{a.patients}_patients"
     print(name, "train", len(d.y), np.bincount(d.y).tolist(), "validation", len(v.y), np.bincount(v.y).tolist(), "answers", d.classes, flush=True)
     run = Run(a.out); old = {(l["pool"], l["seed"], l["fold"]): (l["score"], l["train_score"]) for l in run.lines()}; ep, total = 0, len(a.pools) * SEEDS * FOLDS
     for pool in a.pools:
-        out = Path(a.out) / pool; out.mkdir(parents=True, exist_ok=True); logits, inner, known = [], [], []
+        out = Path(a.out) / pool; out.mkdir(parents=True, exist_ok=True); logits, inner, known, held = [], [], [], []
         for seed in range(SEEDS):
             for f, (tr, va) in enumerate(folds(d.y, d.unit, seed, FOLDS)):
                 at = out / f"s{seed}f{f}"; run.progress(ep, 0, total, 0)
                 if (pool, seed, f) not in old:                     # each head has its own seed, so skipping finished ones changes nothing
                     t0 = time.time(); m, b = train_one(d, tr, va, pool, 100 * seed + f, a); z = predict(m, v, np.arange(len(v.y)))
-                    put(f"{at}.pt", lambda q: torch.save(m.state_dict(), q)); array(f"{at}_validation.npy", z)
-                    run.log(ep=ep, loss=round(1 - b, 4), sec=round(time.time() - t0, 1), pool=pool, seed=seed, fold=f, score=b, train_score=m.known, gap=round(m.known - b, 4), rounds=m.rounds); old[pool, seed, f] = b, m.known
-                inner.append(old[pool, seed, f][0]); known.append(old[pool, seed, f][1]); logits.append(np.load(f"{at}_validation.npy")); ep += 1
+                    put(f"{at}.pt", lambda q: torch.save(m.state_dict(), q)); array(f"{at}_validation.npy", z); array(f"{at}_held_out.npy", predict(m, d, va))
+                    run.log(ep=ep, loss=round(1 - b, 4), sec=round(time.time() - t0, 1), pool=pool, seed=seed, fold=f, score=b, train_score=m.known, gap=round(m.known - b, 4), rounds=m.rounds, curve=m.curve); old[pool, seed, f] = b, m.known
+                inner.append(old[pool, seed, f][0]); known.append(old[pool, seed, f][1]); logits.append(np.load(f"{at}_validation.npy")); held.append((f"held-out fold, seed {seed}", [d.rows[i] for i in va], np.load(f"{at}_held_out.npy"))); ep += 1
         z = np.mean(logits, 0); s = scores(z, v, np.arange(len(v.y)))
         each = {str(h): scores(z[v.ds == h], v, np.flatnonzero(v.ds == h)) for h in sorted(set(v.ds))}       # a head that only knows the hospital fails here
         inside = None if d.surv else within(v.y, torch.softmax(torch.from_numpy(z), 1).numpy(), v.site); warn = warnings(np.mean(known), np.mean(inner), inside, main_score(s))
-        np.save(out / "validation_logits.npy", z)
+        np.save(out / "validation_logits.npy", z); answers(out / "predictions.csv", d.classes, [*held, ("validation", v.rows, z)])
         (out / "result.json").write_text(json.dumps(dict(task=a.task, pool=pool, classes=d.classes, survival=d.surv, center=a.center, inner_folds=[round(float(np.mean(inner)), 4), round(float(np.std(inner)), 4)], training=round(float(np.mean(known)), 4), validation=s, within_hospital=inside, by_hospital=each, warnings=warn), indent=1))
         print(pool, "training %.3f" % np.mean(known), "folds %.3f" % np.mean(inner), "validation", {q: round(x, 3) for q, x in s.items()}, {h: round(main_score(x), 3) for h, x in each.items()}, "within a hospital", inside, *warn, flush=True)
     run.done()
@@ -210,5 +210,5 @@ def test(a):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(); p.add_argument("do", choices=["fit", "lock", "test"]); p.add_argument("--task", required=True); p.add_argument("--features", default="features/h-optimus-0"); p.add_argument("--out", required=True, help="the run folder")
     p.add_argument("--pools", nargs="+", default=list(POOLS), choices=POOLS); p.add_argument("--epochs", type=int, default=100); p.add_argument("--batch", type=int, default=32); p.add_argument("--center", action="store_true", help="subtract each hospital's average")
-    p.add_argument("--patients", type=int, help="fit only: train on about this many patients")
+    p.add_argument("--patients", type=int, help="fit only: train on about this many patients"); p.add_argument("--draw", type=int, default=0, help="with --patients: another random choice of them")
     a = p.parse_args(); dict(fit=fit, lock=lock, test=test)[a.do](a)

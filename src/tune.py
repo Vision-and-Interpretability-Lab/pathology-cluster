@@ -13,7 +13,7 @@ from PIL import Image
 from concurrent.futures import ThreadPoolExecutor
 from embed import HOPT, IMAGENET
 from fair import chances, finite, folds, recolour, site, unit, warnings, within
-from keep import Run, array, stage
+from keep import Run, answers, array, stage
 from lora import LoRA
 from train_heads import Head, cox, scores, main_score, safe, DEV
 
@@ -25,7 +25,7 @@ p.add_argument("--bench", type=int, default=0, help="only time this many steps")
 class Net(nn.Module):
     def __init__(self, a, outs):
         super().__init__(); self.arm = a.arm; self.amount = .4 if a.task.startswith("her2") else 1.      # the strength of the brown is the answer for HER2
-        if a.arm == "scratch": self.body = timm.create_model("resnet18", pretrained=False, num_classes=0); look = IMAGENET
+        if a.arm == "scratch": self.body = timm.create_model(f"local-dir:{a.weights}" if a.weights else "resnet18", pretrained=bool(a.weights), num_classes=0); look = IMAGENET      # --weights: starts from ordinary photos
         else:
             self.body = timm.create_model("vit_tiny_patch16_224", num_classes=0) if a.tiny else timm.create_model(f"local-dir:{a.weights}" if a.weights else "hf-hub:bioptimus/H-optimus-0", pretrained=True, init_values=1e-5, dynamic_img_size=False)
             self.body.requires_grad_(False); self.body.set_grad_checkpointing(True); look = HOPT
@@ -79,7 +79,10 @@ def main():
     small, large = [q for q in m.body.parameters() if q.requires_grad], list(m.head.parameters())
     known = np.random.default_rng(a.fold).permutation(tr)[:max(40, min(len(va), 80))]      # some training slides, scored like the held-out ones: a growing gap means overfitting
     opt = torch.optim.AdamW([dict(params=small, lr=3e-4 if a.arm == "scratch" else 1e-4), dict(params=large, lr=3e-4)], weight_decay=.05); rate = [g["lr"] for g in opt.param_groups]
-    w = chances(y[tr], sites[tr]); steps = max(1, len(tr) // a.slides); at = 0
+    w = chances(y[tr], sites[tr]); steps = max(1, len(tr) // a.slides); at, norms = 0, []
+
+    def plain(z, k):                                              # the loss on slides it doesn't learn from, without soft labels
+        o = torch.from_numpy(z).float(); return float(cox(o[:, 0], torch.tensor(d.time[k]), torch.tensor(y[k]).float()) if surv else F.cross_entropy(o, torch.tensor(y[k])))
 
     def epoch(n):
         nonlocal at
@@ -91,7 +94,7 @@ def main():
             for g, l in zip(opt.param_groups, rate): g["lr"] = l * share
             with amp(): o = m(xb.to(DEV, non_blocking=True))
             loss = cox(o.float()[:, 0], torch.tensor(d.time[i], device=DEV), torch.tensor(y[i], device=DEV).float()) if surv else F.cross_entropy(o.float(), torch.tensor(y[i], device=DEV), label_smoothing=.05)
-            opt.zero_grad(); finite(loss).backward(); nn.utils.clip_grad_norm_(small + large, 1.); opt.step(); yield float(loss.detach())
+            opt.zero_grad(); finite(loss).backward(); norms.append(float(nn.utils.clip_grad_norm_(small + large, 1.))); opt.step(); yield float(loss.detach())
 
     if a.bench:                                                   # real steps at full size, then real scoring, and the hours they add up to
         m.train(); list(epoch(5)); t = time.time(); list(epoch(a.bench)); one = (time.time() - t) / a.bench
@@ -106,15 +109,17 @@ def main():
     for e in range(e0, epochs):
         if wait >= patience and e >= least: break                  # never on the first few noisy scores
         if a.stop_ep and e >= a.stop_ep: return
-        m.train(); t0 = time.time(); total = 0.
+        m.train(); t0 = time.time(); total = 0.; norms.clear()
         for it, l in enumerate(epoch(steps)): total += l; run.progress(e, it + 1, steps)
-        s = main_score(scores(predict(m, va, 64), d, va)); seen = main_score(scores(predict(m, known, 64), d, known))
+        held = predict(m, va, 64); s = main_score(scores(held, d, va)); seen = main_score(scores(predict(m, known, 64), d, known)); s = 0. if np.isnan(s) else s      # a fold without one of the answers
         if s > best: best, wait, state = s, 0, mine()
         else: wait += 1
-        run.log(ep=e, loss=round(total / steps, 4), sec=round(time.time() - t0, 1), score=round(s, 4), best=round(best, 4), train_score=round(seen, 4), gap=round(seen - s, 4))
+        run.log(ep=e, loss=round(total / steps, 4), sec=round(time.time() - t0, 1), score=round(s, 4), best=round(best, 4), train_score=round(seen, 4), gap=round(seen - s, 4), held_loss=round(plain(held, va), 4), lr=[g["lr"] for g in opt.param_groups], grad=round(float(np.mean(norms)), 4), grad_most=round(max(norms), 4), clipped=round(float(np.mean(np.array(norms) > 1)), 3))
+        with open(run.d / "rounds.jsonl", "a") as f: f.write(json.dumps(dict(ep=e, rows=va.tolist(), held=[[round(float(v), 4) for v in q] for q in held])) + "\n")      # after a stop an epoch can be here twice: the later one counts
         run.save(dict(model=mine(), opt=opt.state_dict(), ep=e, best=best, state=state, wait=wait, rng=rng.bit_generator.state, torch=torch.get_rng_state(), cuda=torch.cuda.get_rng_state() if DEV == "cuda" else None))
         print("epoch", e + 1, "loss %.3f" % (total / steps), "score %.3f" % s, "on training patients %.3f" % seen, "best %.3f" % best, flush=True)
     stage("scoring the validation patients"); m.load_state_dict(state, strict=False); run.save(state, "best.pt"); z = predict(m, V, a.keep); array(run.d / "validation_logits.npy", z)
+    answers(run.d / "predictions.csv", names, [("held-out fold", [rows[i] for i in va], predict(m, va, a.keep)), ("validation", [rows[i] for i in V], z)])
     s = scores(z, d, V); each = {str(h): scores(z[ds[V] == h], d, V[ds[V] == h]) for h in sorted(set(ds[V]))}
     known = max(run.lines(), key=lambda l: l["score"])["train_score"]; inside = None if surv else within(y[V], torch.softmax(torch.from_numpy(z), 1).numpy(), sites[V]); warn = warnings(known, best, inside, main_score(s))
     (run.d / "result.json").write_text(json.dumps(dict(task=a.task, arm=a.arm, fold=a.fold, classes=names, inner_fold=float(best), training=known, validation=s, within_hospital=inside, by_hospital=each, warnings=warn), indent=1)); print("fold", a.fold + 1, round(best, 3), "validation", s, "within a hospital", inside, *warn, flush=True); run.done()
