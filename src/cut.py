@@ -10,7 +10,7 @@
 Tiles are 224 pixels at 0.5 microns a pixel, like all our others. Safe to stop and restart: finished slides are skipped, and every download is checked
 against the owner's own checksum. The owners' own test slides and pictures (CAMELYON16, MIDOG++, CrowdGleason) stay closed: no training run can see them.
 """
-import argparse, collections, csv, hashlib, heapq, io, json, os, re, shutil, tarfile, tempfile, time, urllib.parse, urllib.request, zipfile
+import argparse, collections, csv, hashlib, heapq, http.client, io, json, os, re, shutil, tarfile, tempfile, time, urllib.parse, urllib.request, zipfile
 import xml.etree.ElementTree as ET
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
@@ -34,26 +34,31 @@ def get(url, tries=5):
     for k in range(tries):
         try:
             with urllib.request.urlopen(url, timeout=120) as r: return r.read()
-        except OSError:
+        except (OSError, http.client.HTTPException):
             if k == tries - 1: raise
             time.sleep(5 * 2 ** k)
 
 
 def fetch(url, to, md5):
-    """One file, in one piece, going on where a dropped connection left off."""
-    for k in range(8):
-        have = to.stat().st_size if to.exists() else 0
+    """One file, in one piece, going on where a dropped connection left off. Only tries that brought nothing new count, and only eight of those in a row end it."""
+    k, last, wrong = 0, -1, 0
+    while True:
+        have = to.stat().st_size if to.exists() else 0; k = 0 if have > last else k + 1; last = have
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers={"Range": f"bytes={have}-"} if have else {}), timeout=120) as r, open(to, "ab" if have and r.status == 206 else "wb") as f: shutil.copyfileobj(r, f, 1 << 22)
-        except OSError:
-            if k == 7: raise
-            time.sleep(min(120, 5 * 2 ** k)); continue
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"Range": f"bytes={have}-"} if have else {}), timeout=120) as r, open(to, "ab" if have and r.status == 206 else "wb") as f:
+                size = r.headers.get("Content-Length"); size = size and int(size) + f.tell(); shutil.copyfileobj(r, f, 1 << 22)
+                if size and f.tell() < size: raise ConnectionError("cut off")      # Python says nothing when a file ends too early
+        except (OSError, http.client.HTTPException) as e:
+            if getattr(e, "code", 0) == 416 and have: pass        # nothing left to ask for: on to the checksum
+            elif k >= 7 or getattr(e, "errno", 0) in (28, 122): raise      # 28, 122: the disk is full
+            else:
+                print(f"{to.name}: {type(e).__name__} after {(to.stat().st_size if to.exists() else 0) / 1e9:.1f} GB, going on", flush=True); time.sleep(min(120, 5 * 2 ** k)); continue
         h = hashlib.md5() if len(md5) == 32 else hashlib.sha256()
         with open(to, "rb") as f:
             while b := f.read(1 << 22): h.update(b)
         if h.hexdigest() == md5: return
-        to.unlink()
-    raise IOError("the checksum is wrong after every try")
+        to.unlink(); last = -1; wrong += 1
+        if wrong == 3: raise IOError("the checksum is wrong after every try")
 
 
 def on_white(im): return Image.alpha_composite(Image.new("RGBA", im.size, "white"), im.convert("RGBA")).convert("RGB")
@@ -193,7 +198,7 @@ def prostate_crowd(a, out):
         if slide(r["Patch filename"]) not in closed and len(v) >= 2 and n[0][1] * 2 > len(v): label[Path(r["Patch filename"]).name] = ("not cancer", "pattern 3", "pattern 4", "pattern 5")[n[0][0]]
     print(len(label), "patches", collections.Counter(label.values()), "from", len({slide(n) for n in label}), "slides", flush=True)
     if a.only: return
-    big = Path("bundle/slides_tmp/patches.zip"); fetch(z.format("Patches.zip"), big, "dd7c63e595793aad46c07b0f0578e0b1"); (out / "images").mkdir(parents=True, exist_ok=True); rows = []
+    big = Path("bundle/slides_big/patches.zip"); big.parent.mkdir(parents=True, exist_ok=True); fetch(z.format("Patches.zip"), big, "dd7c63e595793aad46c07b0f0578e0b1"); (out / "images").mkdir(parents=True, exist_ok=True); rows = []
     with zipfile.ZipFile(big) as q:
         for i in q.infolist():
             f = Path(i.filename); n = f.stem if f.stem in label else f.name
@@ -251,7 +256,7 @@ def her2(a, tmp):
         done = tmp / "done" / f"{Path(f['path']).name}.json"
         if done.exists(): continue
         if shutil.disk_usage(".").free < ROOM: raise SystemExit("under 30 GB free, kept for the training")
-        t0 = time.time(); big = Path("bundle/slides_tmp/archive.tar"); fetch(f"https://huggingface.co/datasets/{ADEL}/resolve/{rev}/{f['path']}", big, f["lfs"]["oid"]); best = collections.defaultdict(list); wait = collections.deque()
+        t0 = time.time(); big = Path("bundle/slides_big") / Path(f["path"]).name; big.parent.mkdir(parents=True, exist_ok=True); fetch(f"https://huggingface.co/datasets/{ADEL}/resolve/{rev}/{f['path']}", big, f["lfs"]["oid"]); best = collections.defaultdict(list); wait = collections.deque()
 
         def put(s, j): best[s] = heapq.nlargest(600, best[s] + j.result(), key=lambda q: q[:3])
         with tarfile.open(big, "r:*") as q, ThreadPoolExecutor(a.workers) as ex:      # the archives are plain tar in spite of their names

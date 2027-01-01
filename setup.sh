@@ -17,7 +17,10 @@ HF_READ_TOKEN="${HF_READ_TOKEN:-${HF_TOKEN:-}}"   # `go` has asked for the key a
 away() {  # hours of computing don't belong on the login machine: it runs as a job on the CPU machines, if those have internet and room. Otherwise here, at the lowest priority
   local job=(env -u HF_TOKEN -u HF_READ_TOKEN srun -p "${CPU_PART:-cpu}" -J "${NAME:-pathology}-data" --nodes=1 --ntasks=1 --immediate=600)
   if command -v srun > /dev/null && timeout 660 "${job[@]}" --cpus-per-task=1 --mem=2G --time=00:05:00 curl -sfIL -m 60 -o /dev/null https://huggingface.co < /dev/null; then
-    echo "On a CPU machine, through Slurm"; "${job[@]}" --cpus-per-task=6 --mem=48G --time=3-00:00:00 "$@" < /dev/null
+    echo "On a CPU machine, through Slurm"; local began="$PWD/runs/away.$$" rc=0; mkdir -p runs; rm -f "$began"
+    "${job[@]}" --cpus-per-task=6 --mem=48G --time=3-00:00:00 bash -c 'touch "$0"; exec "$@"' "$began" "$@" < /dev/null || rc=$?
+    if [ -e "$began" ]; then rm -f "$began"; return $rc; fi   # it did start, so its own result counts
+    echo "The CPU machines had no room for it after all, so it runs here at the lowest priority"; nice -n 19 "$@"
   else echo "No CPU machine with internet is free, so it runs here at the lowest priority"; nice -n 19 "$@"; fi
 }
 if [ "${1:-}" = more ]; then
