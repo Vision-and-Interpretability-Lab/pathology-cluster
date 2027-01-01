@@ -2,7 +2,7 @@
 
 Trains slide models for kidney, lung and glioma from tiles that were cut and cleaned beforehand. Everything goes through `slurm.sh`, run on the login machine. The queue, dashboard and upload scripts follow [aarush-dev/bitssl-cluster](https://github.com/aarush-dev/bitssl-cluster).
 
-**Status:** tried with made-up slides and a stand-in for Slurm and Hugging Face, on a computer with no graphics card. It has not run on a cluster yet, so do not skip `bash slurm.sh test`.
+**Status:** tried with made-up slides and a stand-in for Slurm and Hugging Face, on a computer with no graphics card. Every job checks the machine first. If the first three runs all fail before any has made progress, the queue stops by itself and the page says why.
 
 **Only training and validation run here.** Outside tests stay closed until a choice is agreed. The queue has no command for them, and their slides are not downloaded.
 
@@ -12,18 +12,28 @@ This repo holds code only. Tiles, labels, weights, results and keys never go int
 
 | Group | Runs | Question |
 | --- | --- | --- |
-| `read` | 5 | None: reads each tile once and saves the numbers for the small heads |
-| `heads` | 19 | Kidney, lung, glioma, breast type and lymph node jobs with small heads, three base models on kidney grade, and 30, 100 and 300 patients |
+| `read` | 7 | None: reads each tile once and saves the numbers for the small heads |
+| `heads` | 26 | Kidney, lung, glioma, breast type and lymph node jobs with small heads on H-optimus-0 and on Virchow, and kidney grade with Midnight-12k and with 30, 100 and 300 patients |
 | `tuned` | 5 | Does tuning H-optimus-0 on SORCE kidney slides beat the unchanged model? |
 | `scratch` | 5 | How much does a ready-made model help at all? An ordinary network from a random start |
 | `tuned-tcga`, `scratch-tcga` | 5 each | The same two questions with TCGA patients added |
+| `tuned-more` | 45 | The same tuning for every other slide question: kidney relapse and type, glioma grade, IDH and 1p/19q, lung EGFR and type, and breast type |
 | `outline` | 21 | Dividing cells, breast tissue and cells, prostate glands, tumour and growth patterns, and nuclei, each with H-optimus-0 unchanged, tuned, and an ordinary network |
-| `small` | 11 | Tumour map for kidney, lung and glioma, another for lymph nodes, type of a dividing cell, prostate growth pattern of a patch, and a draft HER2 score |
+| `small` | 10 | Tumour map for kidney, lung and glioma, another for lymph nodes, type of a dividing cell, prostate growth pattern of a patch, and a draft HER2 score |
 | `slides` | 2 | None: reads the CAMELYON16 lymph node and TCGA breast slides |
+| `research-her2` | 11 | **Research only, not for any product:** the HER2 score from full-detail ADEL slides, with three base models and with tuning |
 
-`all` starts all 78. The first 42 start as soon as the test passes. The `outline` and `small` runs join the queue by themselves once their pictures are downloaded and prepared. The dividing cell, prostate patch, lymph node and breast type runs come last: about 1.6 TB of public slides is cut into tiles on the login machine first, a few slides at a time and at low priority, and that takes hours.
+`all` starts all 142. The first ones start as soon as the download is done. The `outline` and `small` runs join the queue by themselves once their pictures are downloaded and prepared. The dividing cell, prostate patch, lymph node, breast type and full-detail HER2 runs come last: about 2 TB of public slides is cut into tiles on the login machine first, a few slides at a time and at low priority, and that takes hours.
 
-The lymph node slides need 90 GB of free space at that point, the prostate patches 45 GB, and the other two 25 GB each. With less, those runs are left out and the page says so. A `heads` run waits for its `read` run. A tuned or scratch run is one of five folds, so each gets its own graphics card. `bash slurm.sh compare` averages the folds and puts every finished arm in one table, on the same validation patients.
+The lymph node slides need 90 GB of free space at that point, the prostate patches 45 GB, and the other three 25 to 30 GB each. With less, those runs are left out and the page says so. A `heads` run waits for its `read` run. A tuned or scratch run is one of five folds. `bash slurm.sh compare` averages the folds and puts every finished arm in one table, on the same validation patients.
+
+## Against overfitting
+
+- **Whole hospitals are kept apart for TCGA**, between training and validation (`src/tcga_hospitals.csv`) and between the five folds. Every TCGA project is one cancer type, and hospitals stain and scan differently, so a model could otherwise learn the hospital. Everywhere else, patients are kept apart.
+- Training shows the hospitals in the same mix for every answer as far as the data allows, and changes the colours as another lab would.
+- Dropout, weight decay, soft labels, a falling learning rate, and a stop when new patients no longer gain.
+- Every round logs the score on training patients beside the score on new ones, and the gap. `bash slurm.sh compare` shows both, and the score inside single hospitals. A wide gap is written out as a warning.
+- Midnight-12k learned from TCGA slides, so it is never scored on them. Virchow learned only from Memorial Sloan Kettering slides, so that hospital's TCGA patients only ever train. The makers of H-optimus-0 don't say which slides they used. That is why Virchow runs beside it on every slide question.
 
 ## One command
 
@@ -33,7 +43,7 @@ On the login machine:
 cd ~ && { [ -d pathology-cluster ] || git clone -q https://github.com/Vision-and-Interpretability-Lab/pathology-cluster.git; } && cd pathology-cluster && git pull -q && bash slurm.sh go 8 all
 ```
 
-It checks for 110 GB of free space, asks for one Hugging Face key the first time, prints one link and does the rest in the background: install, download, a test on one graphics card, and then all runs on 8. The runs start only if the test passes. The terminal then shows what is running and waiting, every 2 minutes, and turns into the dashboard when the training starts. You can close the window at any time; `bash slurm.sh wait` brings that view back. Run the same line again at any time: it never cancels or resubmits a job, and skips what is done.
+It checks for 110 GB of free space, asks for one Hugging Face key the first time, prints one link and does the rest in the background: install, download, and all runs on 8 graphics cards. There is no separate test. The terminal then shows what is running and waiting, every 2 minutes, and turns into the dashboard when the training starts. You can close the window at any time; `bash slurm.sh wait` brings that view back. Run the same line again at any time: it never cancels or resubmits a job, and skips what is done.
 
 **Before you start,** make one fine-grained key at https://huggingface.co/settings/tokens, in the account that holds the tiles. It is used for everything. It needs:
 
@@ -41,6 +51,13 @@ It checks for 110 GB of free space, asks for one Hugging Face key the first time
 - "Read access to public gated repos", with the terms of H-optimus-0 and Virchow accepted
 
 `go` saves the key in `.pathology_token` in this folder once it has passed the check, so you paste it only once. Slurm passes it to the training jobs and keeps a copy with each job. Anyone who can use this cluster account can read the file. Delete it on Hugging Face when the runs are over. A login saved on the machine is never used or changed.
+
+**Or with two small keys,** so that no wide key lies on a shared account: put `KEYS=limited` before `bash slurm.sh go`. It asks for
+
+1. a key that can write to one private model repo of yours called `pathology-runs`, and nothing else. It stays in this folder
+2. a key that can only read: `pathology-slide-tiles`, `pathology-outlines`, `pathology-cells`, `pathology-her2` and public gated repos. It is used for the download and never saved
+
+Scores and logs then go to the page. Trained weights stay in `runs/` on the cluster.
 
 | Private repo, made by itself | What goes there |
 | --- | --- |
@@ -51,7 +68,7 @@ It checks for 110 GB of free space, asks for one Hugging Face key the first time
 
 - our job, Slurm's reason, the expected start if Slurm gives one, and how many jobs and GPUs are ahead
 - machines up, in maintenance and down, GPUs busy and free, and the whole queue without names
-- each run's progress and validation scores, and what the test printed
+- each run's progress and validation scores
 
 Slurm's history is kept in `cluster_status.jsonl`. If the page's time is more than 15 minutes old, run `bash slurm.sh page`.
 
@@ -61,8 +78,7 @@ Slurm's history is kept in `cluster_status.jsonl`. If the page's time is more th
 bash slurm.sh setup                 # install and download. Asks for the key if `go` hasn't saved it
 bash slurm.sh setup more            # pictures for the outline and small runs
 bash slurm.sh gpu
-bash slurm.sh test                  # real steps at full size. Prints the memory and the hours for each group
-bash slurm.sh log                   # wait for TEST PASSED
+bash slurm.sh test                  # if you like: real steps at full size. Prints the memory and the hours for each group
 bash slurm.sh start 8 all           # a smaller number works too and usually starts sooner
 bash slurm.sh watch
 ```
@@ -71,11 +87,13 @@ Results upload by themselves when there is a key. Without one, nothing is upload
 
 ## Good to know
 
+- Several runs share one graphics card when their memory fits (`gib` in experiments.json is an estimate, `SIDE=1` turns this off). A run that fails is tried again with more room.
+- How busy each card is and its memory are logged every 10 seconds in `runs/gpu_usage.csv`, with a summary in each run's `gpu.json` and `memory.json`.
+- On a shared computer without Slurm: `python run.py NAME+NAME --polite` (needs psutil) starts nothing new while someone else's Python program is on the card or `runs/PAUSE` exists.
 - These scripts only touch jobs whose name starts with `pathology`. On a shared account, never run `scancel -u $USER` without a job name.
 - `stop` is safe. Tuned and scratch runs continue from the last epoch, heads from the last finished head, and reading from the last slide. In our tests the scores came out the same as without a stop.
 - `PENDING` means wait your turn. Cancelling and starting again loses the place in the queue.
 - Watch the first 10 minutes of a new run. Memory and path errors show up then.
-- Midnight-12k learned from TCGA slides, so its scores on TCGA patients look better than they are. Compare it on SORCE.
 
 Before every push, this must print nothing:
 

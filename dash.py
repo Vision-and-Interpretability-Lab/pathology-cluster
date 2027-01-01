@@ -143,7 +143,7 @@ def scores(x, L):
     if x["script"] == "tune.py":
         r = load(d + "result.json")
         best = max([l["score"] for l in L if "score" in l] or [None], key=lambda v: v if v is not None else -1)
-        out.append(("", "%.3f" % best if best is not None else "", "%.3f" % r["validation"]["auc"] if r else "after the last epoch"))
+        out.append(("", "%.3f" % best if best is not None else "", "%.3f" % r["validation"].get("auc", r["validation"].get("c_index", 0)) if r else "after the last epoch"))
     elif x["script"] == "train_heads.py":
         for p in ("attention", "max", "mean"):
             r = load(d + p + "/result.json")
@@ -176,7 +176,8 @@ def frame(tick=0):
         need = ", ".join(waiting_for(x))
         table += [(name, k, a, b) for k, a, b in (scores(x, L) if L else [])]
         if fin:
-            rest.append("%-36s %s" % (name, c("finished", COLOR["finished"])))
+            u, m = load(d + "/gpu.json"), load(d + "/memory.json")
+            rest.append("%-36s %s%s%s" % (name, c("finished", COLOR["finished"]), "   GPU %d%% busy" % u["busy_percent"] if u else "", "   %.1f GiB" % m["held_gib"] if m else ""))
             continue
         if not st:
             idle[x["group"]] = idle.get(x["group"], 0) + 1

@@ -1,8 +1,8 @@
 #!/bin/bash
 # Called by `bash slurm.sh go GPUS NAME...`. Asks for the Hugging Face key the first time, shows the link of the status page, and does the rest in the background:
-# setup, GPU check, test, start. Safe to run again at any time: it never cancels or resubmits a job, and skips what is done.
-cd "$(dirname "$0")"; mkdir -p runs
-export NAME PART TIME
+# setup and start. No separate test: every job checks the machine first, and the queue stops itself if the first runs all fail. Safe to run again at any time: it never cancels or resubmits a job, and skips what is done.
+cd -P "$(dirname "$0")"; mkdir -p runs
+export NAME PART TIME; echo "$NAME" > runs/name
 N="$1"; [[ "$N" =~ ^[1-8]$ ]] && [ $# -ge 2 ] || { echo "First the number of GPUs, 1 to 8, then the names: bash slurm.sh go 8 all"; exit 1; }; shift
 stage() { python3 - "$@" <<'P'
 import json, os, sys
@@ -21,19 +21,6 @@ if [ "$GO_STEP" = work ]; then
   if [ -z "$(queued "$NAME")" ]; then
     stage busy "installing and downloading, about 45 GB the first time"
     bash setup.sh 9>&- || stop "installing and downloading"
-    if ! grep -q "TEST PASSED" runs/test.log 2>/dev/null; then
-      ours=
-      if [ -z "$(queued "$NAME-test")" ]; then
-        stage busy "asking for one GPU for a quick check"
-        bash slurm.sh gpu < /dev/null 9>&- || stop "the GPU check"
-        stage busy "timing the real runs on one GPU"
-        bash slurm.sh test 9>&- || stop "starting the test"; ours=1
-      fi
-      stage busy "timing the real runs on one GPU"
-      while [ -n "$(queued "$NAME-test")" ]; do sleep 20; done; sleep 10
-      cat runs/test.log; grep -q "TEST PASSED" runs/test.log || stop "the test"
-      [ -n "$ours" ] || sleep 90   # an earlier command may be about to start the runs itself
-    fi
     if [ -z "$(queued "$NAME")" ]; then 
       bash slurm.sh start "$N" "$@" > runs/start.txt 2>&1 9>&-; RC=$?; cat runs/start.txt
       if grep -q "Nothing to run" runs/start.txt; then :; else
@@ -43,13 +30,14 @@ if [ "$GO_STEP" = work ]; then
   # the rest comes after the first runs are in the queue, so they never wait for it
   stage busy "the first runs are in Slurm's hands. Downloading and preparing the pictures for the outline, cell, tumour map and HER2 runs, about 20 GB"
   bash setup.sh more > runs/more.txt 2>&1 9>&-; RC=$?; cat runs/more.txt
+  unset HF_READ_TOKEN
   bash slurm.sh start "$N" "$@" > runs/start.txt 2>&1 9>&-; S=$?; cat runs/start.txt
   LEFT=
   if [ $RC != 0 ]; then echo; tail -20 runs/more.txt; LEFT="the pictures (runs/more.txt)"; fi
   [ $S = 0 ] || grep -q "Nothing to run" runs/start.txt || stop "starting the outline, cell, tumour map and HER2 runs"
   . ./env.sh
   NEED=" $("$PY" run.py --sets "$@") "
-  for SET in dividing-cells prostate-crowd lymph-node breast-type; do
+  for SET in dividing-cells prostate-crowd lymph-node breast-type her2-full; do
     [[ "$NEED" == *" $SET "* ]] || continue  # one set not working out must not hold up the other
     stage busy "the other runs are in Slurm's hands. Cutting the public slides for $SET into tiles, which takes hours. Its runs join the queue after that"
     bash setup.sh slides $SET > runs/slides-$SET.txt 2>&1 9>&- || { echo; tail -8 runs/slides-$SET.txt; LEFT="$LEFT $SET (runs/slides-$SET.txt)"; continue; }
@@ -58,24 +46,61 @@ if [ "$GO_STEP" = work ]; then
   done
   if [ -n "$LEFT" ]; then stage stopped "the runs are in Slurm's hands, but these are not ready yet: $LEFT. The last lines are below. Running the same command again tries them again."; exit 1; fi
   if grep -q "Nothing to run" runs/start.txt; then stage done "all of these runs are finished"; exit 0; fi
-  stage done "the test has passed and all runs are in Slurm's hands"
+  stage done "all runs are in Slurm's hands"
   exit 0
 fi
 python3 -c 1 2>/dev/null || { echo "No python3 on this machine."; exit 1; }
-if [ ! -f bundle/checked.json ] && [ "$(df -Pk . | awk 'NR==2 {print $4}')" -lt 110000000 ]; then df -h .; echo "STOPPED: less than 110 GB free here."; exit 1; fi
-# One key for the page, the downloads and the uploads. Saved in this folder once it has passed the check, and asked for again only if it stops working.
-K="$(cat .pathology_token 2>/dev/null)"
-while :; do
-  [ -n "$K" ] || { read -rsp "Hugging Face key (hidden, saved in this folder): " K || { echo; exit 1; }; echo; }
-  export HF_TOKEN="$K"; K=
-  LINK="$(python3 page.py check 2> runs/check.txt)" && break; cat runs/check.txt
-done
-(umask 077; printf %s "$HF_TOKEN" > .pathology_token.part) && mv .pathology_token.part .pathology_token
-rm -f .hf_token .hf_page_token   # names older versions used
+if [ ! -f bundle/checked.json ] && [ $(( $(df -Pk . | awk 'NR==2 {print $4}') + $(du -sk bundle env 2>/dev/null | awk '{s += $1} END {print s + 0}') )) -lt 110000000 ]; then df -h .; echo "STOPPED: less than 110 GB free here."; exit 1; fi
+# A folder that an older version of this code has used. Its downloads, packages and saved tile numbers are kept. Its work is stopped and its results are
+# set aside, because they come from the old patient split. Only this folder's own processes and jobs are touched.
+SPLIT=2
+if [ "$(cat runs/split 2>/dev/null)" != $SPLIT ]; then
+  for p in $(pgrep -u "$(id -u)" -f 'go\.sh|setup\.sh|get_data\.py|prep\.py|cut\.py|page\.py|hf_upload\.py|pip install'); do
+    [ "$p" = $$ ] || [ "$p" = $PPID ] || [ "$(readlink "/proc/$p/cwd")" != "$PWD" ] || kill "$p" 2>/dev/null
+  done
+  sleep 2
+  OLD="$(squeue -h -u "$USER" -n "$NAME,$NAME-test" -o "%i %Z" 2>/dev/null | awk -v d="$PWD" '$2 == d {print $1}')"
+  [ -z "$OLD" ] || { echo "Stopping this folder's own older jobs: "$OLD; scancel $OLD; sleep 5; }
+  if [ -e runs/queue.log ] || [ -d runs/read-hoptimus-kidney ]; then mv runs "runs-old-split-$(date +%Y%m%d-%H%M%S)"; mkdir -p runs; fi
+  [ ! -e prepared/breast-type ] && [ ! -e prepared/breast-type.part ] || rm -rf data/pathology-slide-tiles/data/*/tcga_brca features/*/tcga_brca tasks/breast_type.csv
+  rm -rf prepared/tumour-map prepared/prostate-glands prepared/prostate-tumour prepared/breast-type prepared/breast-type.part   # cut again with the new split
+  rm -f runs/go.lock runs/stage.json runs/STOPPED runs/added.txt; echo "$NAME" > runs/name; echo $SPLIT > runs/split
+fi
+if [ "$KEYS" = limited ] || [ -f .hf_page_token ]; then
+  # Key 1 can only write to the status page's repo. It stays in this folder, because the page is updated for as long as the runs last.
+  unset HF_TOKEN; LINK=
+  [ ! -f .hf_page_token ] || LINK="$(python3 page.py check 2> runs/check.txt)" || cat runs/check.txt
+  while [ -z "$LINK" ]; do
+    read -rsp "Key 1 of 2. The key that can WRITE to your pathology-runs repo on Hugging Face (stays hidden while you paste, kept in this folder): " K || { echo; exit 1; }; echo
+    (umask 077; printf %s "$K" > .hf_page_token); unset K
+    LINK="$(python3 page.py check 2> runs/check.txt)" || { cat runs/check.txt; rm -f .hf_page_token; LINK=; }
+  done
+  if [ -s .pathology_token ]; then   # the one key an older version saved here: used for this download, then gone from this folder
+    HF_READ_TOKEN="$(cat .pathology_token)"; export HF_READ_TOKEN
+    if python3 page.py check-limited 2> runs/check.txt; then rm -f .pathology_token; echo "Using the key that was saved here for the download. It is now deleted from this folder."; else cat runs/check.txt; unset HF_READ_TOKEN; fi
+  fi
+  # Key 2 can only read the tiles and the models. It is used for the download and never written to disk.
+  whole() { [ -f tasks/kidney_grade.csv ] && . ./env.sh && "$PY" src/get_data.py --more --check; }
+  while [ -z "$HF_READ_TOKEN" ] && ! (whole) 2>/dev/null; do
+    read -rsp "Key 2 of 2. The READ-ONLY key that can open your pathology data sets and the models (stays hidden, not saved): " HF_READ_TOKEN || { echo; exit 1; }; echo; export HF_READ_TOKEN
+    python3 page.py check-limited 2> runs/check.txt && break; cat runs/check.txt; unset HF_READ_TOKEN
+  done
+else
+  # One key for the page, the downloads and the uploads. Saved in this folder once it has passed the check, and asked for again only if it stops working.
+  K="$(cat .pathology_token 2>/dev/null)"
+  while :; do
+    [ -n "$K" ] || { read -rsp "Hugging Face key (hidden, saved in this folder): " K || { echo; exit 1; }; echo; }
+    export HF_TOKEN="$K"; K=
+    LINK="$(python3 page.py check 2> runs/check.txt)" && break; cat runs/check.txt
+  done
+  (umask 077; printf %s "$HF_TOKEN" > .pathology_token.part) && mv .pathology_token.part .pathology_token
+  rm -f .hf_token   # names older versions used
+fi
 rm -f runs/check.txt
 echo "=== $(date) go $N $*" >> runs/go.log
 ( flock -n 9 && stage busy "starting" ) 9> runs/go.lock   # not if an earlier go is still at work
 GO_STEP=work nohup setsid bash go.sh "$N" "$@" >> runs/go.log 2>&1 < /dev/null &
+unset HF_READ_TOKEN
 bash slurm.sh page quiet
 echo "Follow it here, you can close this window: $LINK"
 [ ! -t 1 ] || { sleep 5; exec bash slurm.sh wait; }

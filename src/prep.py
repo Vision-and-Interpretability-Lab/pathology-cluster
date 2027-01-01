@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import numpy as np
 from PIL import Image
+import fair
 
 B, OUT, TILES = Path("bundle"), Path("prepared"), Path("data/pathology-slide-tiles")
 OUTLINES, CELLS, HER2 = B / "pathology-outlines", B / "pathology-cells", B / "pathology-her2"
@@ -87,11 +88,11 @@ def panoptils(cells):
 
 
 def rings(kind, tmp):
-    """Prostate glands. Names look like P1_D10_10_10_9.png and the set's own split shares codes, so whole P codes are kept apart: P2 and P7 are the closed test."""
+    """Prostate glands. Names look like P1_D10_10_10_9.png and the set's own split shares codes, so whole P codes are kept apart: P2 and P7 are the closed test, P3 and P8 the validation."""
     z = one_zip(OUTLINES / "RINGS"); folder = {"glands": "MANUAL GLANDS", "tumour": "MANUAL TUMOR"}[kind]; code = lambda n: Path(n).name.split("_")[0]
     for t in ("TRAIN", "TEST"): unpack(inner(z, f"/{t}.zip", tmp), tmp, lambda n: Path(n).parent.name in ("IMAGES", folder) and code(n) not in ("P2", "P7"))
     read = lambda f: (np.array(Image.open(f).convert("RGB")), (np.array(Image.open(f.parent.parent / folder / f.name).convert("L")) > 0).astype(np.uint8))
-    return ["not gland", "gland"] if kind == "glands" else ["not tumour", "tumour"], [(f.stem, code(f.name), "validation" if code(f.name) == "P3" else "train", lambda f=f: read(f)) for f in sorted(tmp.glob("*/IMAGES/*.png"))]
+    return ["not gland", "gland"] if kind == "glands" else ["not tumour", "tumour"], [(f.stem, code(f.name), "validation" if code(f.name) in ("P3", "P8") else "train", lambda f=f: read(f)) for f in sorted(tmp.glob("*/IMAGES/*.png"))]
 
 
 def sicap(tmp):
@@ -136,6 +137,7 @@ def tumour_map(out):
     from shapely.ops import unary_union
     rid = re.compile(r"[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}"); slides = {}
     for r in csv.DictReader(open(TILES / "slides.csv", encoding="utf-8")):
+        r["split"] = fair.split(r["dataset"], r["patient_id"], r["split"])      # TCGA: whole hospitals in validation
         if r["status"] == "on Hugging Face" and r["split"] in ("train", "validation") and (TILES / r["file"]).exists(): slides.setdefault(r["slide_id"][:23].upper(), []).append(r)
     rows, odd = [], 0; (out / "tiles").mkdir(parents=True)
     for z in sorted((OUTLINES / "TCGA-outlines").glob("*.zip")):

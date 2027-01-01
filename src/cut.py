@@ -3,17 +3,19 @@
     python src/cut.py lymph-node     CAMELYON16 (CC0): is there cancer in a lymph node, and where? Every tissue tile. 270 slides, 530 GB to read
     python src/cut.py dividing-cells MIDOG++ (CC0): where are the dividing cells, and what only looks like one? Seven tumour types. About 50 GB to read
     python src/cut.py prostate-crowd CrowdGleason (CC BY 4.0): prostate growth patterns from a second hospital, named by trainee pathologists. 16 GB
+    python src/cut.py her2-full      ADEL: HER2 score of a whole slide at full detail. RESEARCH ONLY, apart from all product models. 365 GB, one archive at a time
     python src/cut.py breast-type    TCGA breast: ductal or lobular? Up to 270 clean tiles of one slide per patient. About 1,000 GB to read
 
 Tiles are 224 pixels at 0.5 microns a pixel, like all our others. Safe to stop and restart: finished slides are skipped, and every download is checked
 against the owner's own checksum. The owners' own test slides and pictures (CAMELYON16, MIDOG++, CrowdGleason) stay closed: no training run can see them.
 """
-import argparse, collections, csv, hashlib, io, json, os, shutil, tempfile, time, urllib.parse, urllib.request, zipfile
+import argparse, collections, csv, hashlib, heapq, io, json, os, re, shutil, tarfile, tempfile, time, urllib.parse, urllib.request, zipfile
 import xml.etree.ElementTree as ET
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 import cv2, numpy as np, openslide, pyarrow as pa, pyarrow.parquet as pq, shapely
 from PIL import Image
+import fair
 from shapely.geometry import Polygon
 from shapely.ops import unary_union
 
@@ -45,7 +47,7 @@ def fetch(url, to, md5):
         except OSError:
             if k == 7: raise
             time.sleep(min(120, 5 * 2 ** k)); continue
-        h = hashlib.md5()
+        h = hashlib.md5() if len(md5) == 32 else hashlib.sha256()
         with open(to, "rb") as f:
             while b := f.read(1 << 22): h.update(b)
         if h.hexdigest() == md5: return
@@ -129,7 +131,7 @@ def breast():
     for h in sorted(d, key=lambda h: h["file_name"]):
         c = h["cases"][0]; t = {x.get("primary_diagnosis", "").lower() for x in c.get("diagnoses", [])}; duct, lob = any(x.startswith("infiltrating duct carcinoma") for x in t), any(x.startswith("lobular carcinoma") for x in t)
         if duct == lob or any("mixed" in x or " and " in x for x in t): continue      # mixed or another type
-        best.setdefault(c["submitter_id"], dict(dataset="tcga_brca", slide=Path(h["file_name"]).stem, patient=c["submitter_id"], split=part("tcga|" + c["submitter_id"]), label="ductal" if duct else "lobular", url=f"{GDC}data/{h['file_id']}", md5=h["md5sum"], ending=".svs", most=270))
+        best.setdefault(c["submitter_id"], dict(dataset="tcga_brca", slide=Path(h["file_name"]).stem, patient=c["submitter_id"], split=fair.tcga(c["submitter_id"])[1], label="ductal" if duct else "lobular", url=f"{GDC}data/{h['file_id']}", md5=h["md5sum"], ending=".svs", most=270))
     n = [r["label"] for r in best.values()]; print("patients: ductal", n.count("ductal"), "lobular", n.count("lobular"), flush=True)
     if n.count("lobular") < 100 or n.count("ductal") < 500: raise SystemExit("Far fewer patients than expected. The owner's list may have changed.")
     return list(best.values())
@@ -201,14 +203,65 @@ def prostate_crowd(a, out):
     os.replace(out, "prepared/prostate-crowd"); print("prostate-crowd is ready:", len(rows), "patches")
 
 
+ADEL = "aidosSarsembayev/adel_dataset_1"
+
+
+def region(name, data, most=600):
+    """One 10,000 pixel picture at 40x, read at half size (about 0.5 microns a pixel). Gives every clean tile a fixed random number."""
+    cv2.setNumThreads(1); im = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_REDUCED_COLOR_2); k = int(re.findall(r"(\d+)$", Path(name).stem)[0]); rng = np.random.default_rng(int(hashlib.sha256(Path(name).stem.encode()).hexdigest()[:8], 16)); out = []
+    for y in range(0, im.shape[0] - TILE + 1, TILE):
+        for x in range(0, im.shape[1] - TILE + 1, TILE):
+            t, r = im[y:y + TILE, x:x + TILE], float(rng.random()); hsv = cv2.cvtColor(t, cv2.COLOR_BGR2HSV)      # brown on blue here, so the colour rules of clean() don't fit
+            if ((hsv[..., 1] > 20) & (hsv[..., 2] > 40)).mean() > .25 and (t.max(-1) < 40).mean() < .25 and cv2.Laplacian(cv2.cvtColor(t, cv2.COLOR_BGR2GRAY), cv2.CV_64F).var() > 15: out.append((r, k * 100000 + 2 * x, 2 * y, t.copy()))
+    return [(r, x, y, cv2.imencode(".jpg", t, [cv2.IMWRITE_JPEG_QUALITY, 85])[1].tobytes()) for r, x, y, t in heapq.nlargest(most, out, key=lambda q: q[:3])]
+
+
+def her2(a, tmp):
+    """The owners give no patients, so the ten or so slides of one archive, numbered in a row, always stay together. Up to 600 random tiles of each slide."""
+    from sklearn.model_selection import StratifiedGroupKFold
+    z = zipfile.ZipFile(next(Path("bundle/pathology-her2/ADEL").glob("*.zip"))); n = next(n for n in z.namelist() if n.endswith("labels.csv") and "__MACOSX" not in n); t = list(csv.DictReader(io.StringIO(z.read(n).decode("utf-8-sig")))); score = next(k for k in t[0] if "score" in k.lower()); name = next(k for k in t[0] if "name" in k.lower())
+    number = lambda s: int(re.findall(r"(\d+)", s.replace("HER2", ""))[0]); plain = lambda s: f"HER2_{number(s):03d}"; label = {plain(r[name]): f"HER2 {int(float(r[score]))}" for r in t if r[score].strip()}; hub = f"https://huggingface.co/api/datasets/{ADEL}"; rev = json.loads(get(hub))["sha"]; files = [f for f in json.loads(get(f"{hub}/tree/{rev}/data")) if f["path"].endswith(".tar.gz")]
+    if len(label) != sum(bool(r[score].strip()) for r in t): raise SystemExit("ADEL: two labels for one slide number")
+    spans = {f["path"]: tuple(map(int, re.findall(r"_(\d+)_(\d+)\.tar", f["path"])[0])) for f in files}; where = {s: next((p for p, (i, j) in spans.items() if i <= number(s) <= j), None) for s in label}; lost = [s for s, p in where.items() if p is None]
+    if len(files) != 43 or lost: raise SystemExit(f"ADEL looks different now: {len(files)} archives, {len(lost)} labelled slides in none of them")
+    names = sorted(label); y, g = [label[s] for s in names], [where[s] for s in names]; aside = {g[i] for i in next(iter(StratifiedGroupKFold(6, shuffle=True, random_state=0).split(y, y, g)))[1]}; split = lambda s: "validation" if where[s] in aside else "train"; (tmp / "done").mkdir(parents=True, exist_ok=True)
+    for f in files:
+        done = tmp / "done" / f"{Path(f['path']).name}.json"
+        if done.exists(): continue
+        t0 = time.time(); big = Path("bundle/slides_tmp/archive.tar"); fetch(f"https://huggingface.co/datasets/{ADEL}/resolve/{rev}/{f['path']}", big, f["lfs"]["oid"]); best = collections.defaultdict(list); wait = collections.deque()
+
+        def put(s, j): best[s] = heapq.nlargest(600, best[s] + j.result(), key=lambda q: q[:3])
+        with tarfile.open(big, "r:*") as q, ThreadPoolExecutor(a.workers) as ex:      # the archives are plain tar in spite of their names
+            for m in q:
+                if not m.isfile() or Path(m.name).suffix.lower() not in (".jpg", ".jpeg") or Path(m.name).name.startswith("._") or not re.search(r"\d", Path(m.name).parent.name): continue
+                s = plain(Path(m.name).parent.name)
+                if s not in label: continue
+                wait.append((s, ex.submit(region, m.name, q.extractfile(m).read())))
+                while len(wait) > 2 * a.workers: put(*wait.popleft())
+            while wait: put(*wait.popleft())
+        big.unlink()
+        for s, rows in best.items():
+            dest = DATA / split(s) / "adel" / f"{s}.parquet"; dest.parent.mkdir(parents=True, exist_ok=True)
+            if rows: pq.write_table(pa.Table.from_pylist([dict(image=dict(bytes=b, path=None), x=x, y=y_, slide_mpp=.25) for _, x, y_, b in rows]), f"{dest}.part", compression="none"); os.replace(f"{dest}.part", dest)
+        done.write_text(json.dumps({s: len(r) for s, r in best.items()})); print(Path(f["path"]).name, len(best), "slides,", sum(map(len, best.values())), "tiles,", round(time.time() - t0), "s", flush=True)
+    good = [s for s in names if (DATA / split(s) / "adel" / f"{s}.parquet").exists()]
+    if len(good) < .95 * len(names): raise SystemExit(f"only {len(good)} of {len(names)} labelled slides have tiles")
+    os.makedirs("tasks", exist_ok=True)
+    with open("tasks/her2_research.csv.part", "w", newline="") as f: w = csv.writer(f); w.writerow(["dataset", "slide_id", "patient_id", "split", "label"]); w.writerows(["adel", s, Path(where[s]).name.split(".")[0], split(s), label[s]] for s in good)
+    os.replace("tasks/her2_research.csv.part", "tasks/her2_research.csv")
+    with open(tmp / "index.csv", "w", newline="") as f: w = csv.writer(f); w.writerow(["slide", "group", "split", "label"]); w.writerows([s, where[s], split(s), label[s]] for s in good)
+    os.replace(tmp, "prepared/her2-full"); print("her2-full is ready:", len(good), "slides", collections.Counter((split(s), label[s]) for s in good))
+
+
 def main():
-    p = argparse.ArgumentParser(); p.add_argument("set", choices=["dividing-cells", "prostate-crowd", "lymph-node", "breast-type"]); p.add_argument("--workers", type=int, default=4); p.add_argument("--only", help="slides to try, by name"); a = p.parse_args(); out = Path("prepared") / a.set
+    p = argparse.ArgumentParser(); p.add_argument("set", choices=["dividing-cells", "prostate-crowd", "lymph-node", "breast-type", "her2-full"]); p.add_argument("--workers", type=int, default=4); p.add_argument("--only", help="slides to try, by name"); a = p.parse_args(); out = Path("prepared") / a.set
     if (out / "index.csv").exists(): return print(a.set, "is ready")
-    need = {"lymph-node": 90, "breast-type": 25, "dividing-cells": 25, "prostate-crowd": 45}[a.set]; free = shutil.disk_usage(".").free / 1e9
+    need = {"her2-full": 30, "lymph-node": 90, "breast-type": 25, "dividing-cells": 25, "prostate-crowd": 45}[a.set]; free = shutil.disk_usage(".").free / 1e9
     if free < need and not a.only: raise SystemExit(f"{a.set} needs {need} GB free, and {free:.0f} are.")
     shutil.rmtree("bundle/slides_tmp", ignore_errors=True); os.makedirs("bundle/slides_tmp"); tmp = Path("prepared") / f"{a.set}.part"
     if a.set == "dividing-cells": return dividing_cells(a, tmp)
     if a.set == "prostate-crowd": return prostate_crowd(a, tmp)
+    if a.set == "her2-full": return her2(a, tmp)
     rows = lymph() if a.set == "lymph-node" else breast()
     if a.only: rows = [r for r in rows if r["slide"] in a.only.split(",")]
     other = set()

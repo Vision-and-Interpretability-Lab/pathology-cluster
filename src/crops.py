@@ -16,6 +16,7 @@ from sklearn.model_selection import StratifiedGroupKFold
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from embed import MODELS, load
+from fair import warnings
 from keep import Run, array, put, stage
 DEV = "cuda" if torch.cuda.is_available() else "cpu"
 
@@ -50,11 +51,11 @@ def main():
         for tr, va in split(3, 1).split(x[k], y[k], g[k]):
             for j, c in enumerate(grid): s[j] += balanced_accuracy_score(y[k][va], head(c).fit(x[k][tr], y[k][tr]).predict(x[k][va]))
         return grid[int(s.argmax())]
-    prob = np.zeros((len(y), len(names)))
+    prob, known = np.zeros((len(y), len(names))), []
     for f, (tr, va) in enumerate(split(5, 0).split(x, y, g)):
-        t1 = time.time(); m = head(choose(tr)).fit(x[tr], y[tr]); prob[np.ix_(va, m.classes_)] = m.predict_proba(x[va]); s = balanced_accuracy_score(y[va], prob[va].argmax(1)); run.log(ep=f, loss=round(1 - s, 4), sec=round(time.time() - t1, 1), score=round(s, 4)); print("fold", f + 1, round(s, 3), flush=True)
+        t1 = time.time(); m = head(choose(tr)).fit(x[tr], y[tr]); prob[np.ix_(va, m.classes_)] = m.predict_proba(x[va]); s = balanced_accuracy_score(y[va], prob[va].argmax(1)); known.append(balanced_accuracy_score(y[tr], m.predict(x[tr]))); run.log(ep=f, loss=round(1 - s, 4), sec=round(time.time() - t1, 1), score=round(s, 4), train_score=round(known[-1], 4), gap=round(known[-1] - s, 4)); print("fold", f + 1, round(s, 3), "on training patients", round(known[-1], 3), flush=True)
     c = choose(np.arange(len(y))); put(run.d / "head.pkl", lambda q: q.write_bytes(pickle.dumps(head(c).fit(x, y)))); array(run.d / "fold_answers.npy", prob); o = prob.argmax(1)
-    res = dict(set=a.set, model=a.model, answers=names, pictures=len(y), balanced_accuracy=float(balanced_accuracy_score(y, o)), auc_each={n: float(roc_auc_score(y == i, prob[:, i])) for i, n in enumerate(names)}, truth_by_answer=confusion_matrix(y, o).tolist())
+    res = dict(set=a.set, model=a.model, answers=names, pictures=len(y), balanced_accuracy=float(balanced_accuracy_score(y, o)), training=float(np.mean(known)), warnings=warnings(np.mean(known), balanced_accuracy_score(y, o)), auc_each={n: float(roc_auc_score(y == i, prob[:, i])) for i, n in enumerate(names)}, truth_by_answer=confusion_matrix(y, o).tolist())
     if a.set.startswith("her2"): res["weighted_kappa"] = float(cohen_kappa_score(y, o, weights="quadratic"))
     if {"atypical", "typical"} <= set(names):                    # the question that matters to a doctor, among true divisions only
         i, j = names.index("atypical"), names.index("typical"); k = (y == i) | (y == j); res["auc_atypical_vs_typical"] = float(roc_auc_score(y[k] == i, prob[k, i] / (prob[k, i] + prob[k, j] + 1e-12)))

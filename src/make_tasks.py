@@ -5,11 +5,12 @@
 import argparse
 from pathlib import Path
 import pandas as pd
+import fair
 
 p = argparse.ArgumentParser(); p.add_argument("--data", default="data/pathology-slide-tiles"); p.add_argument("--out", default="tasks"); a = p.parse_args()
 D, L, OUT = Path(a.data), Path(a.data) / "labels", Path(a.out); OUT.mkdir(exist_ok=True)
 read = lambda f, **k: pd.read_csv(f, dtype=str, keep_default_na=False, **k)
-s = read(D / "slides.csv"); every = s[s.status == "on Hugging Face"][["dataset", "slide_id", "patient_id", "split"]]; s = every[every.patient_id != ""]
+s = read(D / "slides.csv"); every = s[s.status == "on Hugging Face"][["dataset", "slide_id", "patient_id", "split"]].copy(); every["split"] = [fair.split(*r) for r in zip(every.dataset, every.patient_id, every.split)]; s = every[every.patient_id != ""]      # TCGA: whole hospitals in validation
 key = ["dataset", "patient_id"]
 lab = s.merge(read(L / "labels.csv")[["dataset", "slide_id", "type", "kidney_low_high", "egfr"]], on=["dataset", "slide_id"], how="left", validate="1:1")
 kid = s.merge(read(L / "labels_kidney.csv"), on=key, validate="m:1")

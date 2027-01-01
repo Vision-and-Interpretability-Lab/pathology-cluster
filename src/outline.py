@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np, timm, torch, torch.nn as nn, torch.nn.functional as F
 from PIL import Image
 from embed import HOPT, IMAGENET
+from fair import finite, recolour, warnings
 from keep import Run, stage
 from lora import LoRA
 DEV, S = "cuda" if torch.cuda.is_available() else "cpu", 224
@@ -60,7 +61,8 @@ def main():
     stage("loading the model"); torch.manual_seed(0); rng = np.random.default_rng(0); m = Net(a, len(names)).to(DEV)
     mine = lambda: {k: q.detach().cpu().clone() for k, q in m.state_dict().items() if a.arm == "scratch" or not k.startswith("body.") or "qkv.a" in k or "qkv.b." in k}
     small = [q for k, q in m.named_parameters() if q.requires_grad and k.startswith("body.")]; large = [q for k, q in m.named_parameters() if not k.startswith("body.")]
-    opt = torch.optim.AdamW([dict(params=small, lr=3e-4 if a.arm == "scratch" else 1e-4), dict(params=large, lr=3e-4)] if small else large, lr=3e-4, weight_decay=1e-4)
+    opt = torch.optim.AdamW([dict(params=small, lr=3e-4 if a.arm == "scratch" else 1e-4), dict(params=large, lr=3e-4)] if small else large, lr=3e-4, weight_decay=.05)
+    known = [x["train"][i] for i in np.random.default_rng(1).permutation(len(x["train"]))[:max(20, min(len(x["validation"]), 100))]]      # some training pictures, scored like the held-out ones
 
     def step():
         xs, ys = [], []
@@ -68,11 +70,11 @@ def main():
             q, t = x["train"][i]; h, v = (int(rng.integers(max(1, d - S + 1))) for d in t.shape); k = int(rng.integers(4)); q, t = q[:, h:h + S, v:v + S], t[h:h + S, v:v + S]
             if rng.random() < .5: q, t = q.flip(2), t.flip(1)
             xs.append(torch.rot90(q, k, (1, 2)).contiguous()); ys.append(torch.rot90(t, k, (0, 1)).contiguous())
-        q, t = torch.stack(xs).to(DEV).float() / 255, torch.stack(ys).to(DEV).long(); k = lambda r: 1 + (torch.rand(len(q), 3, 1, 1, device=DEV) - .5) * r; q = (q * k(.3) + (k(.2) - 1)).clamp(0, 1)      # labs stain differently
+        q, t = torch.stack(xs).to(DEV).float() / 255, torch.stack(ys).to(DEV).long(); q = recolour(q)      # labs stain differently
         with amp(): o = m(q)
         o = o.float(); ok = (t != 255)[:, None]; pr = o.softmax(1) * ok; hot = F.one_hot(t.where(t != 255, 0), len(names)).permute(0, 3, 1, 2) * ok; there = hot.sum((0, 2, 3)) > 0
         d = 1 - ((2 * (pr * hot).sum((0, 2, 3)) + 1) / (pr.sum((0, 2, 3)) + hot.sum((0, 2, 3)) + 1))[there].mean() if there.any() else 0.
-        loss = (F.cross_entropy(o, t, w, ignore_index=255) if ok.any() else o.sum() * 0) + d; opt.zero_grad(); loss.backward(); opt.step(); return float(loss.detach())
+        loss = (F.cross_entropy(o, t, w, ignore_index=255) if ok.any() else o.sum() * 0) + d; opt.zero_grad(); finite(loss).backward(); nn.utils.clip_grad_norm_(small + large, 1.); opt.step(); return float(loss.detach())
 
     @torch.inference_mode()
     def answer(q):                                               # overlapping windows over the whole picture, averaged
@@ -113,18 +115,18 @@ def main():
         rng.bit_generator.state = c["rng"]; torch.set_rng_state(c["torch"]); c["cuda"] is None or torch.cuda.set_rng_state(c["cuda"]); print("continuing after epoch", e0, flush=True)
     run.lines(keep=e0)
     for e in range(e0, a.epochs):
-        if wait >= a.patience: break
+        if wait >= a.patience and e >= min(15, a.epochs): break
         if a.stop_ep and e >= a.stop_ep: return
         m.train(); t0 = time.time(); total = 0.
         for it in range(a.steps): total += step(); run.progress(e, it + 1, a.steps)
-        d = dice(judge(x["validation"])); s = main_score(d)
+        d = dice(judge(x["validation"])); s = main_score(d); seen = main_score(dice(judge(known)))
         if s > best: best, wait, state = s, 0, mine()
         else: wait += 1
-        run.log(ep=e, loss=round(total / a.steps, 4), sec=round(time.time() - t0, 1), score=round(s, 4), best=round(best, 4), dice=[q if q is None else round(q, 4) for q in d])
+        run.log(ep=e, loss=round(total / a.steps, 4), sec=round(time.time() - t0, 1), score=round(s, 4), best=round(best, 4), train_score=round(seen, 4), gap=round(seen - s, 4), dice=[q if q is None else round(q, 4) for q in d])
         run.save(dict(model=mine(), opt=opt.state_dict(), ep=e, best=best, state=state, wait=wait, rng=rng.bit_generator.state, torch=torch.get_rng_state(), cuda=torch.cuda.get_rng_state() if DEV == "cuda" else None))
-        print("epoch", e + 1, "loss %.3f" % (total / a.steps), "dice %.3f" % s, "best %.3f" % best, flush=True)
-    stage("scoring the validation pictures"); m.load_state_dict(state, strict=False); run.save(state, "best.pt"); table = judge(x["validation"]); d = dice(table)
-    (run.d / "result.json").write_text(json.dumps(dict(set=a.set, arm=a.arm, answers=names, mean_dice=main_score(d), dice=dict(zip(names, d)), **({"finds": found(x["validation"])} if "dividing cell" in names else {}), truth_by_answer=table.tolist()), indent=1)); print(a.set, a.arm, {k: q and round(q, 3) for k, q in zip(names, d)}, flush=True); run.done()
+        print("epoch", e + 1, "loss %.3f" % (total / a.steps), "dice %.3f" % s, "on training pictures %.3f" % seen, "best %.3f" % best, flush=True)
+    stage("scoring the validation pictures"); m.load_state_dict(state, strict=False); run.save(state, "best.pt"); table = judge(x["validation"]); d = dice(table); seen = max(run.lines(), key=lambda l: l["score"])["train_score"]; warn = warnings(seen, main_score(d))
+    (run.d / "result.json").write_text(json.dumps(dict(set=a.set, arm=a.arm, answers=names, mean_dice=main_score(d), training=seen, warnings=warn, dice=dict(zip(names, d)), **({"finds": found(x["validation"])} if "dividing cell" in names else {}), truth_by_answer=table.tolist()), indent=1)); print(a.set, a.arm, {k: q and round(q, 3) for k, q in zip(names, d)}, flush=True); run.done()
 
 
 if __name__ == "__main__": main()

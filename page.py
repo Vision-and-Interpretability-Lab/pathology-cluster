@@ -5,7 +5,8 @@ before setup has installed anything. Started by `bash slurm.sh go` and `bash slu
     python3 page.py once      one update
     python3 page.py loop      an update every 3 minutes until the work has ended
     python3 page.py wait      the same facts in the terminal, every 2 minutes until the training job runs
-The key is HF_TOKEN, set by slurm.sh. The page's repo is <account>/pathology-runs and must be private. Other people's user and job names are never
+    python3 page.py check-limited   with limited keys: can the key in HF_READ_TOKEN read the tiles and models?
+The key is HF_TOKEN, set by slurm.sh, or .hf_page_token with limited keys. The page's repo is <account>/pathology-runs and must be private. Other people's user and job names are never
 read into the page. Tiles, tables of patients and trained weights are never uploaded here.
 """
 import base64, contextlib, datetime as dt, getpass, glob, io, json, os, re, subprocess, sys, time, urllib.error, urllib.request
@@ -36,11 +37,16 @@ def save(p, x):
 
 
 def key():
-    return os.environ.get("HF_TOKEN", "").strip()
+    """With limited keys: the one in .hf_page_token, which can only write to the page's repo. Otherwise HF_TOKEN."""
+    try:
+        with open(ROOT + "/.hf_page_token") as f:
+            return f.read().strip()
+    except OSError:
+        return os.environ.get("HF_TOKEN", "").strip()
 
 
-def call(path, data=None, kind="application/json"):
-    q = urllib.request.Request(HUB + path, data=data, headers={"Authorization": "Bearer " + key(), "Content-Type": kind})
+def call(path, data=None, kind="application/json", k=None):
+    q = urllib.request.Request(HUB + path, data=data, headers={"Authorization": "Bearer " + (k or key()), "Content-Type": kind})
     with urllib.request.urlopen(q, timeout=60) as r:
         return r.read()
 
@@ -55,20 +61,20 @@ def commit(repo, files, message):
     call("/api/models/%s/commit/main" % repo, "\n".join(json.dumps(r) for r in rows).encode(), "application/x-ndjson")
 
 
-def who():
+def who(k=None):
     try:
-        return json.loads(call("/api/whoami-v2").decode())["name"]
+        return json.loads(call("/api/whoami-v2", k=k).decode())["name"]
     except urllib.error.HTTPError as e:
         sys.exit("Hugging Face doesn't accept this key (%d)." % e.code)
     except (OSError, ValueError, KeyError) as e:
         sys.exit("Can't reach Hugging Face from here: %s" % type(e).__name__)
 
 
-def check_read(me):   # better to know now than after the install
+def check_read(me, k=None):   # better to know now than after the install
     for what, p in tuple(("the private set " + s, "/api/datasets/%s/%s" % (me, s)) for s in ("pathology-slide-tiles", "pathology-outlines", "pathology-cells", "pathology-her2")) + (  ("H-optimus-0. Accept its terms and allow gated repos", "/bioptimus/H-optimus-0/resolve/main/config.json"),
                     ("Virchow. Accept its terms and allow gated repos", "/paige-ai/Virchow/resolve/main/config.json")):
         try:
-            call(p)
+            call(p, k=k)
         except urllib.error.HTTPError:
             sys.exit("This key can't read %s." % what)
 
@@ -88,10 +94,17 @@ def open_repo(repo, name, public_ok=False):
     return fix
 
 
+def check_limited():
+    """The read key, in HF_READ_TOKEN."""
+    k = os.environ.get("HF_READ_TOKEN") or sys.exit("No key given.")
+    check_read(who(k), k)
+
+
 def check():
     name = who()
-    check_read(name)
-    open_repo(os.environ.get("HF_REPO") or RESULTS, name, os.environ.get("ALLOW_PUBLIC") == "1")
+    if not os.path.exists(ROOT + "/.hf_page_token"):
+        check_read(name)
+        open_repo(os.environ.get("HF_REPO") or RESULTS, name, os.environ.get("ALLOW_PUBLIC") == "1")
     repo = os.environ.get("PAGE_REPO") or name + "/pathology-runs"
     fix = open_repo(repo, name)
     save(RUNS + "/page_repo.json", dict(repo=repo))
@@ -204,7 +217,7 @@ def tail(p, n=40):
 
 def small_files():
     out = {}
-    for p in glob.glob(RUNS + "/*.log") + glob.glob(RUNS + "/*.csv") + glob.glob(RUNS + "/*/log.jsonl") + glob.glob(RUNS + "/*/train.log") + glob.glob(RUNS + "/*/result.json") + glob.glob(RUNS + "/*/*/result.json"):
+    for p in glob.glob(RUNS + "/*.log") + glob.glob(RUNS + "/*.csv") + glob.glob(RUNS + "/*/log.jsonl") + glob.glob(RUNS + "/*/train.log") + glob.glob(RUNS + "/*/result.json") + glob.glob(RUNS + "/*/gpu.json") + glob.glob(RUNS + "/*/memory.json") + glob.glob(RUNS + "/*/*/result.json"):
         t = tail(p, 300)
         if t and not p.endswith("page.log"):
             out[os.path.relpath(p, RUNS)] = t + "\n"
@@ -234,8 +247,10 @@ def update(first=False):
     except (OSError, subprocess.SubprocessError):
         page.append("not available")
     page += ["```", "", "Validation patients only. No outside test has been opened.", ""]
-    if tail(RUNS + "/test.log"):
-        page += ["<details><summary>What the 1-GPU test printed</summary>", "", "```", tail(RUNS + "/test.log", 60), "```", "", "</details>", ""]
+    if tail(RUNS + "/STOPPED"):
+        page += ["**Training stopped by itself.** " + tail(RUNS + "/STOPPED"), ""]
+    if tail(RUNS + "/scores.txt"):
+        page += ["<details><summary>Scores so far, and how far training and validation are apart</summary>", "", "```", tail(RUNS + "/scores.txt", 200), "```", "", "</details>", ""]
     files, t = {"README.md": "\n".join(page)}, time.time()
     if first or t - seen.get("results", 0) > RESULTS_EVERY:
         now_files = small_files()
@@ -315,6 +330,6 @@ if __name__ == "__main__":
         loop()
     else:
         try:
-            {"check": check, "once": update, "wait": wait}[mode]()
+            {"check": check, "check-limited": check_limited, "once": update, "wait": wait}[mode]()
         except KeyboardInterrupt:
             sys.exit("\nThis view is closed, the work goes on. Open it again: bash slurm.sh wait")

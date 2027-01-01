@@ -11,7 +11,10 @@
   ],
   "models": [
    "h-optimus-0"
-  ]
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 6
  },
  {
   "name": "tuned-kidney-grade-fold2",
@@ -25,7 +28,10 @@
   ],
   "models": [
    "h-optimus-0"
-  ]
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 6
  },
  {
   "name": "tuned-kidney-grade-fold3",
@@ -39,7 +45,10 @@
   ],
   "models": [
    "h-optimus-0"
-  ]
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 6
  },
  {
   "name": "tuned-kidney-grade-fold4",
@@ -53,7 +62,10 @@
   ],
   "models": [
    "h-optimus-0"
-  ]
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 6
  },
  {
   "name": "tuned-kidney-grade-fold5",
@@ -67,7 +79,10 @@
   ],
   "models": [
    "h-optimus-0"
-  ]
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 6
  },
  {
   "name": "scratch-kidney-grade-fold1",
@@ -79,7 +94,10 @@
   "datasets": [
    "sorce"
   ],
-  "models": []
+  "models": [],
+  "gib": 4,
+  "ram": 16,
+  "long": 3
  },
  {
   "name": "scratch-kidney-grade-fold2",
@@ -91,7 +109,10 @@
   "datasets": [
    "sorce"
   ],
-  "models": []
+  "models": [],
+  "gib": 4,
+  "ram": 16,
+  "long": 3
  },
  {
   "name": "scratch-kidney-grade-fold3",
@@ -103,7 +124,10 @@
   "datasets": [
    "sorce"
   ],
-  "models": []
+  "models": [],
+  "gib": 4,
+  "ram": 16,
+  "long": 3
  },
  {
   "name": "scratch-kidney-grade-fold4",
@@ -115,7 +139,10 @@
   "datasets": [
    "sorce"
   ],
-  "models": []
+  "models": [],
+  "gib": 4,
+  "ram": 16,
+  "long": 3
  },
  {
   "name": "scratch-kidney-grade-fold5",
@@ -127,7 +154,10 @@
   "datasets": [
    "sorce"
   ],
-  "models": []
+  "models": [],
+  "gib": 4,
+  "ram": 16,
+  "long": 3
  },
  {
   "name": "tuned-kidney-grade-tcga-fold1",
@@ -142,7 +172,10 @@
   ],
   "models": [
    "h-optimus-0"
-  ]
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 10
  },
  {
   "name": "tuned-kidney-grade-tcga-fold2",
@@ -157,7 +190,10 @@
   ],
   "models": [
    "h-optimus-0"
-  ]
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 10
  },
  {
   "name": "tuned-kidney-grade-tcga-fold3",
@@ -172,7 +208,10 @@
   ],
   "models": [
    "h-optimus-0"
-  ]
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 10
  },
  {
   "name": "tuned-kidney-grade-tcga-fold4",
@@ -187,7 +226,10 @@
   ],
   "models": [
    "h-optimus-0"
-  ]
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 10
  },
  {
   "name": "tuned-kidney-grade-tcga-fold5",
@@ -202,7 +244,10 @@
   ],
   "models": [
    "h-optimus-0"
-  ]
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 10
  },
  {
   "name": "scratch-kidney-grade-tcga-fold1",
@@ -215,7 +260,10 @@
    "sorce",
    "tcga_kirc"
   ],
-  "models": []
+  "models": [],
+  "gib": 4,
+  "ram": 16,
+  "long": 5
  },
  {
   "name": "scratch-kidney-grade-tcga-fold2",
@@ -228,7 +276,10 @@
    "sorce",
    "tcga_kirc"
   ],
-  "models": []
+  "models": [],
+  "gib": 4,
+  "ram": 16,
+  "long": 5
  },
  {
   "name": "scratch-kidney-grade-tcga-fold3",
@@ -241,7 +292,10 @@
    "sorce",
    "tcga_kirc"
   ],
-  "models": []
+  "models": [],
+  "gib": 4,
+  "ram": 16,
+  "long": 5
  },
  {
   "name": "scratch-kidney-grade-tcga-fold4",
@@ -254,7 +308,10 @@
    "sorce",
    "tcga_kirc"
   ],
-  "models": []
+  "models": [],
+  "gib": 4,
+  "ram": 16,
+  "long": 5
  },
  {
   "name": "scratch-kidney-grade-tcga-fold5",
@@ -267,7 +324,820 @@
    "sorce",
    "tcga_kirc"
   ],
-  "models": []
+  "models": [],
+  "gib": 4,
+  "ram": 16,
+  "long": 5
+ },
+ {
+  "name": "tuned-kidney-relapse-fold1",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on kidney relapse, fold 1 of 5",
+  "script": "tune.py",
+  "flags": "--task kidney_relapse --arm tuned --fold 0 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "sorce"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 6
+ },
+ {
+  "name": "tuned-kidney-relapse-fold2",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on kidney relapse, fold 2 of 5",
+  "script": "tune.py",
+  "flags": "--task kidney_relapse --arm tuned --fold 1 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "sorce"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 6
+ },
+ {
+  "name": "tuned-kidney-relapse-fold3",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on kidney relapse, fold 3 of 5",
+  "script": "tune.py",
+  "flags": "--task kidney_relapse --arm tuned --fold 2 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "sorce"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 6
+ },
+ {
+  "name": "tuned-kidney-relapse-fold4",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on kidney relapse, fold 4 of 5",
+  "script": "tune.py",
+  "flags": "--task kidney_relapse --arm tuned --fold 3 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "sorce"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 6
+ },
+ {
+  "name": "tuned-kidney-relapse-fold5",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on kidney relapse, fold 5 of 5",
+  "script": "tune.py",
+  "flags": "--task kidney_relapse --arm tuned --fold 4 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "sorce"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 6
+ },
+ {
+  "name": "tuned-glioma-grade-fold1",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on glioma grade 2 or 3, fold 1 of 5",
+  "script": "tune.py",
+  "flags": "--task glioma_grade --arm tuned --fold 0 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "tcga_lgg"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 6
+ },
+ {
+  "name": "tuned-glioma-grade-fold2",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on glioma grade 2 or 3, fold 2 of 5",
+  "script": "tune.py",
+  "flags": "--task glioma_grade --arm tuned --fold 1 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "tcga_lgg"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 6
+ },
+ {
+  "name": "tuned-glioma-grade-fold3",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on glioma grade 2 or 3, fold 3 of 5",
+  "script": "tune.py",
+  "flags": "--task glioma_grade --arm tuned --fold 2 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "tcga_lgg"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 6
+ },
+ {
+  "name": "tuned-glioma-grade-fold4",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on glioma grade 2 or 3, fold 4 of 5",
+  "script": "tune.py",
+  "flags": "--task glioma_grade --arm tuned --fold 3 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "tcga_lgg"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 6
+ },
+ {
+  "name": "tuned-glioma-grade-fold5",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on glioma grade 2 or 3, fold 5 of 5",
+  "script": "tune.py",
+  "flags": "--task glioma_grade --arm tuned --fold 4 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "tcga_lgg"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 6
+ },
+ {
+  "name": "tuned-glioma-idh-lgg-only-fold1",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on glioma IDH, lower-grade only, fold 1 of 5",
+  "script": "tune.py",
+  "flags": "--task glioma_idh_lgg_only --arm tuned --fold 0 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "tcga_lgg"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 8
+ },
+ {
+  "name": "tuned-glioma-idh-lgg-only-fold2",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on glioma IDH, lower-grade only, fold 2 of 5",
+  "script": "tune.py",
+  "flags": "--task glioma_idh_lgg_only --arm tuned --fold 1 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "tcga_lgg"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 8
+ },
+ {
+  "name": "tuned-glioma-idh-lgg-only-fold3",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on glioma IDH, lower-grade only, fold 3 of 5",
+  "script": "tune.py",
+  "flags": "--task glioma_idh_lgg_only --arm tuned --fold 2 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "tcga_lgg"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 8
+ },
+ {
+  "name": "tuned-glioma-idh-lgg-only-fold4",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on glioma IDH, lower-grade only, fold 4 of 5",
+  "script": "tune.py",
+  "flags": "--task glioma_idh_lgg_only --arm tuned --fold 3 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "tcga_lgg"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 8
+ },
+ {
+  "name": "tuned-glioma-idh-lgg-only-fold5",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on glioma IDH, lower-grade only, fold 5 of 5",
+  "script": "tune.py",
+  "flags": "--task glioma_idh_lgg_only --arm tuned --fold 4 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "tcga_lgg"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 8
+ },
+ {
+  "name": "tuned-lung-egfr-fold1",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on lung EGFR, fold 1 of 5",
+  "script": "tune.py",
+  "flags": "--task lung_egfr --arm tuned --fold 0 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "alchemist_alch",
+   "tcga_luad",
+   "tcga_lusc"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 14
+ },
+ {
+  "name": "tuned-lung-egfr-fold2",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on lung EGFR, fold 2 of 5",
+  "script": "tune.py",
+  "flags": "--task lung_egfr --arm tuned --fold 1 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "alchemist_alch",
+   "tcga_luad",
+   "tcga_lusc"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 14
+ },
+ {
+  "name": "tuned-lung-egfr-fold3",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on lung EGFR, fold 3 of 5",
+  "script": "tune.py",
+  "flags": "--task lung_egfr --arm tuned --fold 2 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "alchemist_alch",
+   "tcga_luad",
+   "tcga_lusc"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 14
+ },
+ {
+  "name": "tuned-lung-egfr-fold4",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on lung EGFR, fold 4 of 5",
+  "script": "tune.py",
+  "flags": "--task lung_egfr --arm tuned --fold 3 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "alchemist_alch",
+   "tcga_luad",
+   "tcga_lusc"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 14
+ },
+ {
+  "name": "tuned-lung-egfr-fold5",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on lung EGFR, fold 5 of 5",
+  "script": "tune.py",
+  "flags": "--task lung_egfr --arm tuned --fold 4 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "alchemist_alch",
+   "tcga_luad",
+   "tcga_lusc"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 14
+ },
+ {
+  "name": "tuned-glioma-idh-fold1",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on glioma IDH, fold 1 of 5",
+  "script": "tune.py",
+  "flags": "--task glioma_idh --arm tuned --fold 0 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "tcga_lgg",
+   "tcga_gbm"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 10
+ },
+ {
+  "name": "tuned-glioma-idh-fold2",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on glioma IDH, fold 2 of 5",
+  "script": "tune.py",
+  "flags": "--task glioma_idh --arm tuned --fold 1 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "tcga_lgg",
+   "tcga_gbm"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 10
+ },
+ {
+  "name": "tuned-glioma-idh-fold3",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on glioma IDH, fold 3 of 5",
+  "script": "tune.py",
+  "flags": "--task glioma_idh --arm tuned --fold 2 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "tcga_lgg",
+   "tcga_gbm"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 10
+ },
+ {
+  "name": "tuned-glioma-idh-fold4",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on glioma IDH, fold 4 of 5",
+  "script": "tune.py",
+  "flags": "--task glioma_idh --arm tuned --fold 3 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "tcga_lgg",
+   "tcga_gbm"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 10
+ },
+ {
+  "name": "tuned-glioma-idh-fold5",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on glioma IDH, fold 5 of 5",
+  "script": "tune.py",
+  "flags": "--task glioma_idh --arm tuned --fold 4 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "tcga_lgg",
+   "tcga_gbm"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 10
+ },
+ {
+  "name": "tuned-glioma-1p19q-fold1",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on glioma 1p/19q, fold 1 of 5",
+  "script": "tune.py",
+  "flags": "--task glioma_1p19q --arm tuned --fold 0 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "tcga_lgg",
+   "tcga_gbm"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 8
+ },
+ {
+  "name": "tuned-glioma-1p19q-fold2",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on glioma 1p/19q, fold 2 of 5",
+  "script": "tune.py",
+  "flags": "--task glioma_1p19q --arm tuned --fold 1 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "tcga_lgg",
+   "tcga_gbm"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 8
+ },
+ {
+  "name": "tuned-glioma-1p19q-fold3",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on glioma 1p/19q, fold 3 of 5",
+  "script": "tune.py",
+  "flags": "--task glioma_1p19q --arm tuned --fold 2 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "tcga_lgg",
+   "tcga_gbm"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 8
+ },
+ {
+  "name": "tuned-glioma-1p19q-fold4",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on glioma 1p/19q, fold 4 of 5",
+  "script": "tune.py",
+  "flags": "--task glioma_1p19q --arm tuned --fold 3 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "tcga_lgg",
+   "tcga_gbm"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 8
+ },
+ {
+  "name": "tuned-glioma-1p19q-fold5",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on glioma 1p/19q, fold 5 of 5",
+  "script": "tune.py",
+  "flags": "--task glioma_1p19q --arm tuned --fold 4 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "tcga_lgg",
+   "tcga_gbm"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 8
+ },
+ {
+  "name": "tuned-breast-type-fold1",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on ductal or lobular breast cancer, fold 1 of 5",
+  "script": "tune.py",
+  "flags": "--task breast_type --arm tuned --fold 0 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "sets": [
+   "breast-type"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 10
+ },
+ {
+  "name": "tuned-breast-type-fold2",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on ductal or lobular breast cancer, fold 2 of 5",
+  "script": "tune.py",
+  "flags": "--task breast_type --arm tuned --fold 1 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "sets": [
+   "breast-type"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 10
+ },
+ {
+  "name": "tuned-breast-type-fold3",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on ductal or lobular breast cancer, fold 3 of 5",
+  "script": "tune.py",
+  "flags": "--task breast_type --arm tuned --fold 2 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "sets": [
+   "breast-type"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 10
+ },
+ {
+  "name": "tuned-breast-type-fold4",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on ductal or lobular breast cancer, fold 4 of 5",
+  "script": "tune.py",
+  "flags": "--task breast_type --arm tuned --fold 3 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "sets": [
+   "breast-type"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 10
+ },
+ {
+  "name": "tuned-breast-type-fold5",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on ductal or lobular breast cancer, fold 5 of 5",
+  "script": "tune.py",
+  "flags": "--task breast_type --arm tuned --fold 4 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "sets": [
+   "breast-type"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 10
+ },
+ {
+  "name": "tuned-lung-type-fold1",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on lung type, fold 1 of 5",
+  "script": "tune.py",
+  "flags": "--task lung_type --arm tuned --fold 0 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "alchemist_alch",
+   "tcga_luad",
+   "tcga_lusc"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 18
+ },
+ {
+  "name": "tuned-lung-type-fold2",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on lung type, fold 2 of 5",
+  "script": "tune.py",
+  "flags": "--task lung_type --arm tuned --fold 1 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "alchemist_alch",
+   "tcga_luad",
+   "tcga_lusc"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 18
+ },
+ {
+  "name": "tuned-lung-type-fold3",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on lung type, fold 3 of 5",
+  "script": "tune.py",
+  "flags": "--task lung_type --arm tuned --fold 2 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "alchemist_alch",
+   "tcga_luad",
+   "tcga_lusc"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 18
+ },
+ {
+  "name": "tuned-lung-type-fold4",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on lung type, fold 4 of 5",
+  "script": "tune.py",
+  "flags": "--task lung_type --arm tuned --fold 3 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "alchemist_alch",
+   "tcga_luad",
+   "tcga_lusc"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 18
+ },
+ {
+  "name": "tuned-lung-type-fold5",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on lung type, fold 5 of 5",
+  "script": "tune.py",
+  "flags": "--task lung_type --arm tuned --fold 4 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "alchemist_alch",
+   "tcga_luad",
+   "tcga_lusc"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 18
+ },
+ {
+  "name": "tuned-kidney-type-fold1",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on kidney type, fold 1 of 5",
+  "script": "tune.py",
+  "flags": "--task kidney_type --arm tuned --fold 0 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "tcga_kirc",
+   "tcga_kirp",
+   "tcga_kich"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 10
+ },
+ {
+  "name": "tuned-kidney-type-fold2",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on kidney type, fold 2 of 5",
+  "script": "tune.py",
+  "flags": "--task kidney_type --arm tuned --fold 1 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "tcga_kirc",
+   "tcga_kirp",
+   "tcga_kich"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 10
+ },
+ {
+  "name": "tuned-kidney-type-fold3",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on kidney type, fold 3 of 5",
+  "script": "tune.py",
+  "flags": "--task kidney_type --arm tuned --fold 2 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "tcga_kirc",
+   "tcga_kirp",
+   "tcga_kich"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 10
+ },
+ {
+  "name": "tuned-kidney-type-fold4",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on kidney type, fold 4 of 5",
+  "script": "tune.py",
+  "flags": "--task kidney_type --arm tuned --fold 3 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "tcga_kirc",
+   "tcga_kirp",
+   "tcga_kich"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 10
+ },
+ {
+  "name": "tuned-kidney-type-fold5",
+  "group": "tuned-more",
+  "about": "H-optimus-0 tuned on kidney type, fold 5 of 5",
+  "script": "tune.py",
+  "flags": "--task kidney_type --arm tuned --fold 4 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [
+   "tcga_kirc",
+   "tcga_kirp",
+   "tcga_kich"
+  ],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 10
  },
  {
   "name": "read-hoptimus-kidney",
@@ -284,7 +1154,10 @@
   ],
   "models": [
    "h-optimus-0"
-  ]
+  ],
+  "gib": 11,
+  "ram": 12,
+  "long": 5
  },
  {
   "name": "read-hoptimus-lung",
@@ -300,7 +1173,10 @@
   ],
   "models": [
    "h-optimus-0"
-  ]
+  ],
+  "gib": 11,
+  "ram": 12,
+  "long": 5
  },
  {
   "name": "read-hoptimus-glioma",
@@ -315,37 +1191,84 @@
   ],
   "models": [
    "h-optimus-0"
-  ]
+  ],
+  "gib": 11,
+  "ram": 12,
+  "long": 5
  },
  {
   "name": "read-virchow-kidney",
   "group": "read",
-  "about": "Virchow reads the SORCE and TCGA clear cell slides",
+  "about": "Virchow reads the kidney training slides",
   "script": "embed.py",
-  "flags": "--model virchow --weights bundle/models/virchow --datasets sorce,tcga_kirc",
+  "flags": "--model virchow --weights bundle/models/virchow --datasets sorce,tcga_kirc,tcga_kirp,tcga_kich",
   "needs": [],
   "datasets": [
    "sorce",
-   "tcga_kirc"
+   "tcga_kirc",
+   "tcga_kirp",
+   "tcga_kich"
   ],
   "models": [
    "virchow"
-  ]
+  ],
+  "gib": 11,
+  "ram": 12,
+  "long": 5
+ },
+ {
+  "name": "read-virchow-lung",
+  "group": "read",
+  "about": "Virchow reads the lung training slides",
+  "script": "embed.py",
+  "flags": "--model virchow --weights bundle/models/virchow --datasets alchemist_alch,tcga_luad,tcga_lusc",
+  "needs": [],
+  "datasets": [
+   "alchemist_alch",
+   "tcga_luad",
+   "tcga_lusc"
+  ],
+  "models": [
+   "virchow"
+  ],
+  "gib": 11,
+  "ram": 12,
+  "long": 5
+ },
+ {
+  "name": "read-virchow-glioma",
+  "group": "read",
+  "about": "Virchow reads the glioma training slides",
+  "script": "embed.py",
+  "flags": "--model virchow --weights bundle/models/virchow --datasets tcga_lgg,tcga_gbm",
+  "needs": [],
+  "datasets": [
+   "tcga_lgg",
+   "tcga_gbm"
+  ],
+  "models": [
+   "virchow"
+  ],
+  "gib": 11,
+  "ram": 12,
+  "long": 5
  },
  {
   "name": "read-midnight-kidney",
   "group": "read",
-  "about": "Midnight-12k reads the SORCE and TCGA clear cell slides",
+  "about": "Midnight-12k reads the SORCE slides. It learned from TCGA, so it never reads those",
   "script": "embed.py",
-  "flags": "--model midnight --weights bundle/models/midnight --datasets sorce,tcga_kirc",
+  "flags": "--model midnight --weights bundle/models/midnight --datasets sorce",
   "needs": [],
   "datasets": [
-   "sorce",
-   "tcga_kirc"
+   "sorce"
   ],
   "models": [
    "midnight"
-  ]
+  ],
+  "gib": 11,
+  "ram": 12,
+  "long": 5
  },
  {
   "name": "heads-kidney-grade",
@@ -357,7 +1280,9 @@
    "read-hoptimus-kidney"
   ],
   "datasets": [],
-  "models": []
+  "models": [],
+  "gib": 4,
+  "ram": 10
  },
  {
   "name": "heads-kidney-grade-tcga",
@@ -369,7 +1294,9 @@
    "read-hoptimus-kidney"
   ],
   "datasets": [],
-  "models": []
+  "models": [],
+  "gib": 4,
+  "ram": 10
  },
  {
   "name": "heads-kidney-relapse",
@@ -381,7 +1308,9 @@
    "read-hoptimus-kidney"
   ],
   "datasets": [],
-  "models": []
+  "models": [],
+  "gib": 4,
+  "ram": 10
  },
  {
   "name": "heads-kidney-type",
@@ -393,7 +1322,9 @@
    "read-hoptimus-kidney"
   ],
   "datasets": [],
-  "models": []
+  "models": [],
+  "gib": 4,
+  "ram": 10
  },
  {
   "name": "heads-lung-type",
@@ -405,7 +1336,9 @@
    "read-hoptimus-lung"
   ],
   "datasets": [],
-  "models": []
+  "models": [],
+  "gib": 4,
+  "ram": 10
  },
  {
   "name": "heads-lung-egfr",
@@ -417,7 +1350,9 @@
    "read-hoptimus-lung"
   ],
   "datasets": [],
-  "models": []
+  "models": [],
+  "gib": 4,
+  "ram": 10
  },
  {
   "name": "heads-glioma-idh",
@@ -429,7 +1364,9 @@
    "read-hoptimus-glioma"
   ],
   "datasets": [],
-  "models": []
+  "models": [],
+  "gib": 4,
+  "ram": 10
  },
  {
   "name": "heads-glioma-idh-lgg",
@@ -441,7 +1378,9 @@
    "read-hoptimus-glioma"
   ],
   "datasets": [],
-  "models": []
+  "models": [],
+  "gib": 4,
+  "ram": 10
  },
  {
   "name": "heads-glioma-1p19q",
@@ -453,7 +1392,9 @@
    "read-hoptimus-glioma"
   ],
   "datasets": [],
-  "models": []
+  "models": [],
+  "gib": 4,
+  "ram": 10
  },
  {
   "name": "heads-glioma-grade",
@@ -465,7 +1406,121 @@
    "read-hoptimus-glioma"
   ],
   "datasets": [],
-  "models": []
+  "models": [],
+  "gib": 4,
+  "ram": 10
+ },
+ {
+  "name": "heads-kidney-relapse-virchow",
+  "group": "heads",
+  "about": "Small heads on Virchow: kidney relapse",
+  "script": "train_heads.py",
+  "flags": "--task kidney_relapse --features features/virchow",
+  "needs": [
+   "read-virchow-kidney"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 4,
+  "ram": 10
+ },
+ {
+  "name": "heads-kidney-type-virchow",
+  "group": "heads",
+  "about": "Small heads on Virchow: kidney type",
+  "script": "train_heads.py",
+  "flags": "--task kidney_type --features features/virchow",
+  "needs": [
+   "read-virchow-kidney"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 4,
+  "ram": 10
+ },
+ {
+  "name": "heads-lung-type-virchow",
+  "group": "heads",
+  "about": "Small heads on Virchow: lung type",
+  "script": "train_heads.py",
+  "flags": "--task lung_type --features features/virchow",
+  "needs": [
+   "read-virchow-lung"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 4,
+  "ram": 10
+ },
+ {
+  "name": "heads-lung-egfr-virchow",
+  "group": "heads",
+  "about": "Small heads on Virchow: EGFR change in lung adenocarcinoma",
+  "script": "train_heads.py",
+  "flags": "--task lung_egfr --features features/virchow",
+  "needs": [
+   "read-virchow-lung"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 4,
+  "ram": 10
+ },
+ {
+  "name": "heads-glioma-idh-virchow",
+  "group": "heads",
+  "about": "Small heads on Virchow: IDH change in glioma",
+  "script": "train_heads.py",
+  "flags": "--task glioma_idh --features features/virchow",
+  "needs": [
+   "read-virchow-glioma"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 4,
+  "ram": 10
+ },
+ {
+  "name": "heads-glioma-idh-lgg-virchow",
+  "group": "heads",
+  "about": "Small heads on Virchow: IDH change in lower-grade glioma only, to see if the head learned the project",
+  "script": "train_heads.py",
+  "flags": "--task glioma_idh_lgg_only --features features/virchow",
+  "needs": [
+   "read-virchow-glioma"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 4,
+  "ram": 10
+ },
+ {
+  "name": "heads-glioma-1p19q-virchow",
+  "group": "heads",
+  "about": "Small heads on Virchow: 1p/19q loss when IDH is changed",
+  "script": "train_heads.py",
+  "flags": "--task glioma_1p19q --features features/virchow",
+  "needs": [
+   "read-virchow-glioma"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 4,
+  "ram": 10
+ },
+ {
+  "name": "heads-glioma-grade-virchow",
+  "group": "heads",
+  "about": "Small heads on Virchow: glioma grade 2 or 3 when IDH is changed, a draft",
+  "script": "train_heads.py",
+  "flags": "--task glioma_grade --features features/virchow",
+  "needs": [
+   "read-virchow-glioma"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 4,
+  "ram": 10
  },
  {
   "name": "heads-kidney-grade-30",
@@ -477,7 +1532,9 @@
    "read-hoptimus-kidney"
   ],
   "datasets": [],
-  "models": []
+  "models": [],
+  "gib": 4,
+  "ram": 10
  },
  {
   "name": "heads-kidney-grade-100",
@@ -489,7 +1546,9 @@
    "read-hoptimus-kidney"
   ],
   "datasets": [],
-  "models": []
+  "models": [],
+  "gib": 4,
+  "ram": 10
  },
  {
   "name": "heads-kidney-grade-300",
@@ -501,7 +1560,9 @@
    "read-hoptimus-kidney"
   ],
   "datasets": [],
-  "models": []
+  "models": [],
+  "gib": 4,
+  "ram": 10
  },
  {
   "name": "heads-kidney-grade-virchow",
@@ -513,7 +1574,9 @@
    "read-virchow-kidney"
   ],
   "datasets": [],
-  "models": []
+  "models": [],
+  "gib": 4,
+  "ram": 10
  },
  {
   "name": "heads-kidney-grade-tcga-virchow",
@@ -525,7 +1588,9 @@
    "read-virchow-kidney"
   ],
   "datasets": [],
-  "models": []
+  "models": [],
+  "gib": 4,
+  "ram": 10
  },
  {
   "name": "heads-kidney-grade-midnight",
@@ -537,19 +1602,9 @@
    "read-midnight-kidney"
   ],
   "datasets": [],
-  "models": []
- },
- {
-  "name": "heads-kidney-grade-tcga-midnight",
-  "group": "heads",
-  "about": "Small heads on Midnight-12k: kidney grade from SORCE and TCGA",
-  "script": "train_heads.py",
-  "flags": "--task kidney_grade_with_tcga --features features/midnight",
-  "needs": [
-   "read-midnight-kidney"
-  ],
-  "datasets": [],
-  "models": []
+  "models": [],
+  "gib": 4,
+  "ram": 10
  },
  {
   "name": "outline-breast-tissue-frozen",
@@ -564,7 +1619,10 @@
   ],
   "sets": [
    "breast-tissue"
-  ]
+  ],
+  "gib": 8,
+  "ram": 20,
+  "long": 4
  },
  {
   "name": "outline-breast-cells-frozen",
@@ -579,7 +1637,10 @@
   ],
   "sets": [
    "breast-cells"
-  ]
+  ],
+  "gib": 8,
+  "ram": 20,
+  "long": 4
  },
  {
   "name": "outline-prostate-glands-frozen",
@@ -594,7 +1655,10 @@
   ],
   "sets": [
    "prostate-glands"
-  ]
+  ],
+  "gib": 8,
+  "ram": 20,
+  "long": 4
  },
  {
   "name": "outline-prostate-tumour-frozen",
@@ -609,7 +1673,10 @@
   ],
   "sets": [
    "prostate-tumour"
-  ]
+  ],
+  "gib": 8,
+  "ram": 20,
+  "long": 4
  },
  {
   "name": "outline-prostate-patterns-frozen",
@@ -624,7 +1691,10 @@
   ],
   "sets": [
    "prostate-patterns"
-  ]
+  ],
+  "gib": 8,
+  "ram": 20,
+  "long": 4
  },
  {
   "name": "outline-nuclei-frozen",
@@ -639,7 +1709,10 @@
   ],
   "sets": [
    "nuclei"
-  ]
+  ],
+  "gib": 8,
+  "ram": 20,
+  "long": 4
  },
  {
   "name": "outline-breast-tissue-tuned",
@@ -654,7 +1727,10 @@
   ],
   "sets": [
    "breast-tissue"
-  ]
+  ],
+  "gib": 16,
+  "ram": 20,
+  "long": 8
  },
  {
   "name": "outline-breast-cells-tuned",
@@ -669,7 +1745,10 @@
   ],
   "sets": [
    "breast-cells"
-  ]
+  ],
+  "gib": 16,
+  "ram": 20,
+  "long": 8
  },
  {
   "name": "outline-prostate-glands-tuned",
@@ -684,7 +1763,10 @@
   ],
   "sets": [
    "prostate-glands"
-  ]
+  ],
+  "gib": 16,
+  "ram": 20,
+  "long": 8
  },
  {
   "name": "outline-prostate-tumour-tuned",
@@ -699,7 +1781,10 @@
   ],
   "sets": [
    "prostate-tumour"
-  ]
+  ],
+  "gib": 16,
+  "ram": 20,
+  "long": 8
  },
  {
   "name": "outline-prostate-patterns-tuned",
@@ -714,7 +1799,10 @@
   ],
   "sets": [
    "prostate-patterns"
-  ]
+  ],
+  "gib": 16,
+  "ram": 20,
+  "long": 8
  },
  {
   "name": "outline-nuclei-tuned",
@@ -729,7 +1817,10 @@
   ],
   "sets": [
    "nuclei"
-  ]
+  ],
+  "gib": 16,
+  "ram": 20,
+  "long": 8
  },
  {
   "name": "outline-breast-tissue-scratch",
@@ -742,7 +1833,10 @@
   "models": [],
   "sets": [
    "breast-tissue"
-  ]
+  ],
+  "gib": 7,
+  "ram": 20,
+  "long": 4
  },
  {
   "name": "outline-breast-cells-scratch",
@@ -755,7 +1849,10 @@
   "models": [],
   "sets": [
    "breast-cells"
-  ]
+  ],
+  "gib": 7,
+  "ram": 20,
+  "long": 4
  },
  {
   "name": "outline-prostate-glands-scratch",
@@ -768,7 +1865,10 @@
   "models": [],
   "sets": [
    "prostate-glands"
-  ]
+  ],
+  "gib": 7,
+  "ram": 20,
+  "long": 4
  },
  {
   "name": "outline-prostate-tumour-scratch",
@@ -781,7 +1881,10 @@
   "models": [],
   "sets": [
    "prostate-tumour"
-  ]
+  ],
+  "gib": 7,
+  "ram": 20,
+  "long": 4
  },
  {
   "name": "outline-prostate-patterns-scratch",
@@ -794,7 +1897,10 @@
   "models": [],
   "sets": [
    "prostate-patterns"
-  ]
+  ],
+  "gib": 7,
+  "ram": 20,
+  "long": 4
  },
  {
   "name": "outline-nuclei-scratch",
@@ -807,7 +1913,10 @@
   "models": [],
   "sets": [
    "nuclei"
-  ]
+  ],
+  "gib": 7,
+  "ram": 20,
+  "long": 4
  },
  {
   "name": "tumour-map",
@@ -824,7 +1933,9 @@
   "models": [],
   "sets": [
    "tumour-map"
-  ]
+  ],
+  "gib": 8,
+  "ram": 10
  },
  {
   "name": "mitosis-type-hoptimus",
@@ -839,22 +1950,9 @@
   ],
   "sets": [
    "mitosis-type"
-  ]
- },
- {
-  "name": "mitosis-type-midnight",
-  "group": "small",
-  "about": "Small head on Midnight-12k: type of a dividing cell, normal, abnormal or look-alike",
-  "script": "crops.py",
-  "flags": "--set mitosis-type --model midnight --weights bundle/models/midnight",
-  "needs": [],
-  "datasets": [],
-  "models": [
-   "midnight"
   ],
-  "sets": [
-   "mitosis-type"
-  ]
+  "gib": 11,
+  "ram": 10
  },
  {
   "name": "mitosis-type-virchow",
@@ -869,7 +1967,9 @@
   ],
   "sets": [
    "mitosis-type"
-  ]
+  ],
+  "gib": 11,
+  "ram": 10
  },
  {
   "name": "her2-overview-hoptimus",
@@ -884,7 +1984,9 @@
   ],
   "sets": [
    "her2-overview"
-  ]
+  ],
+  "gib": 11,
+  "ram": 10
  },
  {
   "name": "her2-overview-midnight",
@@ -899,7 +2001,9 @@
   ],
   "sets": [
    "her2-overview"
-  ]
+  ],
+  "gib": 11,
+  "ram": 10
  },
  {
   "name": "her2-overview-virchow",
@@ -914,7 +2018,9 @@
   ],
   "sets": [
    "her2-overview"
-  ]
+  ],
+  "gib": 11,
+  "ram": 10
  },
  {
   "name": "read-hoptimus-lymph",
@@ -929,7 +2035,10 @@
   ],
   "sets": [
    "lymph-node"
-  ]
+  ],
+  "gib": 12,
+  "ram": 30,
+  "long": 5
  },
  {
   "name": "read-hoptimus-breast",
@@ -944,7 +2053,10 @@
   ],
   "sets": [
    "breast-type"
-  ]
+  ],
+  "gib": 11,
+  "ram": 12,
+  "long": 5
  },
  {
   "name": "lymph-node-map",
@@ -959,7 +2071,9 @@
   "models": [],
   "sets": [
    "lymph-node"
-  ]
+  ],
+  "gib": 20,
+  "ram": 30
  },
  {
   "name": "heads-lymph-node",
@@ -974,7 +2088,9 @@
   "models": [],
   "sets": [
    "lymph-node"
-  ]
+  ],
+  "gib": 20,
+  "ram": 30
  },
  {
   "name": "heads-breast-type",
@@ -989,7 +2105,9 @@
   "models": [],
   "sets": [
    "breast-type"
-  ]
+  ],
+  "gib": 4,
+  "ram": 10
  },
  {
   "name": "outline-dividing-cells-frozen",
@@ -1004,7 +2122,10 @@
   ],
   "sets": [
    "dividing-cells"
-  ]
+  ],
+  "gib": 8,
+  "ram": 20,
+  "long": 4
  },
  {
   "name": "outline-dividing-cells-tuned",
@@ -1019,7 +2140,10 @@
   ],
   "sets": [
    "dividing-cells"
-  ]
+  ],
+  "gib": 16,
+  "ram": 20,
+  "long": 8
  },
  {
   "name": "outline-dividing-cells-scratch",
@@ -1032,7 +2156,10 @@
   "models": [],
   "sets": [
    "dividing-cells"
-  ]
+  ],
+  "gib": 7,
+  "ram": 20,
+  "long": 4
  },
  {
   "name": "prostate-crowd-hoptimus",
@@ -1047,7 +2174,9 @@
   ],
   "sets": [
    "prostate-crowd"
-  ]
+  ],
+  "gib": 11,
+  "ram": 10
  },
  {
   "name": "prostate-crowd-midnight",
@@ -1062,7 +2191,9 @@
   ],
   "sets": [
    "prostate-crowd"
-  ]
+  ],
+  "gib": 11,
+  "ram": 10
  },
  {
   "name": "prostate-crowd-virchow",
@@ -1077,6 +2208,203 @@
   ],
   "sets": [
    "prostate-crowd"
-  ]
+  ],
+  "gib": 11,
+  "ram": 10
+ },
+ {
+  "name": "read-hoptimus-her2",
+  "group": "research-her2",
+  "about": "RESEARCH ONLY. H-optimus-0 reads the full-detail HER2 slides",
+  "script": "embed.py",
+  "flags": "--model h-optimus-0 --weights bundle/models/h-optimus-0 --datasets adel",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "sets": [
+   "her2-full"
+  ],
+  "gib": 11,
+  "ram": 12,
+  "long": 5
+ },
+ {
+  "name": "read-virchow-her2",
+  "group": "research-her2",
+  "about": "RESEARCH ONLY. Virchow reads the full-detail HER2 slides",
+  "script": "embed.py",
+  "flags": "--model virchow --weights bundle/models/virchow --datasets adel",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "virchow"
+  ],
+  "sets": [
+   "her2-full"
+  ],
+  "gib": 11,
+  "ram": 12,
+  "long": 5
+ },
+ {
+  "name": "read-midnight-her2",
+  "group": "research-her2",
+  "about": "RESEARCH ONLY. Midnight-12k reads the full-detail HER2 slides",
+  "script": "embed.py",
+  "flags": "--model midnight --weights bundle/models/midnight --datasets adel",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "midnight"
+  ],
+  "sets": [
+   "her2-full"
+  ],
+  "gib": 11,
+  "ram": 12,
+  "long": 5
+ },
+ {
+  "name": "heads-her2-hoptimus",
+  "group": "research-her2",
+  "about": "RESEARCH ONLY. Small heads on H-optimus-0: HER2 score 0 to 3",
+  "script": "train_heads.py",
+  "flags": "--task her2_research --features features/h-optimus-0",
+  "needs": [
+   "read-hoptimus-her2"
+  ],
+  "datasets": [],
+  "models": [],
+  "sets": [
+   "her2-full"
+  ],
+  "gib": 4,
+  "ram": 10
+ },
+ {
+  "name": "heads-her2-virchow",
+  "group": "research-her2",
+  "about": "RESEARCH ONLY. Small heads on Virchow: HER2 score 0 to 3",
+  "script": "train_heads.py",
+  "flags": "--task her2_research --features features/virchow",
+  "needs": [
+   "read-virchow-her2"
+  ],
+  "datasets": [],
+  "models": [],
+  "sets": [
+   "her2-full"
+  ],
+  "gib": 4,
+  "ram": 10
+ },
+ {
+  "name": "heads-her2-midnight",
+  "group": "research-her2",
+  "about": "RESEARCH ONLY. Small heads on Midnight-12k: HER2 score 0 to 3",
+  "script": "train_heads.py",
+  "flags": "--task her2_research --features features/midnight",
+  "needs": [
+   "read-midnight-her2"
+  ],
+  "datasets": [],
+  "models": [],
+  "sets": [
+   "her2-full"
+  ],
+  "gib": 4,
+  "ram": 10
+ },
+ {
+  "name": "tuned-her2-fold1",
+  "group": "research-her2",
+  "about": "RESEARCH ONLY. H-optimus-0 tuned on the HER2 score, fold 1 of 5",
+  "script": "tune.py",
+  "flags": "--task her2_research --arm tuned --fold 0 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "sets": [
+   "her2-full"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 6
+ },
+ {
+  "name": "tuned-her2-fold2",
+  "group": "research-her2",
+  "about": "RESEARCH ONLY. H-optimus-0 tuned on the HER2 score, fold 2 of 5",
+  "script": "tune.py",
+  "flags": "--task her2_research --arm tuned --fold 1 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "sets": [
+   "her2-full"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 6
+ },
+ {
+  "name": "tuned-her2-fold3",
+  "group": "research-her2",
+  "about": "RESEARCH ONLY. H-optimus-0 tuned on the HER2 score, fold 3 of 5",
+  "script": "tune.py",
+  "flags": "--task her2_research --arm tuned --fold 2 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "sets": [
+   "her2-full"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 6
+ },
+ {
+  "name": "tuned-her2-fold4",
+  "group": "research-her2",
+  "about": "RESEARCH ONLY. H-optimus-0 tuned on the HER2 score, fold 4 of 5",
+  "script": "tune.py",
+  "flags": "--task her2_research --arm tuned --fold 3 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "sets": [
+   "her2-full"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 6
+ },
+ {
+  "name": "tuned-her2-fold5",
+  "group": "research-her2",
+  "about": "RESEARCH ONLY. H-optimus-0 tuned on the HER2 score, fold 5 of 5",
+  "script": "tune.py",
+  "flags": "--task her2_research --arm tuned --fold 4 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "sets": [
+   "her2-full"
+  ],
+  "gib": 22,
+  "ram": 16,
+  "long": 6
  }
 ]

@@ -40,7 +40,9 @@ class Run:
     def save(self, x, name="ckpt.pt"):
         if self.d: put(self.d / name, lambda f: torch.save(x, f))
     def done(self):
-        if self.d: (self.d / "DONE").touch()
+        if not self.d: return
+        if torch.cuda.is_available(): g = 2**30; put(self.d / "memory.json", lambda f: f.write_text(json.dumps(dict(used_gib=round(torch.cuda.max_memory_allocated() / g, 1), held_gib=round(torch.cuda.max_memory_reserved() / g, 1)))))
+        (self.d / "DONE").touch()
 
 
 def stage(msg): print(f"STAGE {time.time():.0f} {msg}", flush=True)

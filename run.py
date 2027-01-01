@@ -1,28 +1,37 @@
-"""Runs the queue on every GPU PyTorch can see, one run per GPU. Started by slurm_job.sh.
+"""Runs the queue on every GPU PyTorch can see, and puts several small runs on one GPU when they fit. Started by slurm_job.sh.
 
 The runs, their names and what they are: experiments.json. A killed or timed-out run continues where it stopped, and a finished one is never
 repeated. A run with "needs" waits for those runs, and is given up if one of them is. Only training and validation: no outside test, ever.
     python run.py NAME+NAME...          these runs or groups
+    python run.py NAME+NAME... --polite   on a shared computer: starts nothing new while someone else's program is on the card, or while runs/PAUSE exists
     python run.py --plan [NAME ...]     only say what would run
     python run.py --sets NAME ...       the picture sets these runs still need
 """
-import fcntl, json, os, subprocess, sys, threading, time, urllib.error, urllib.request
+import json, os, platform, subprocess, sys, threading, time, urllib.error, urllib.request
+try:
+    import fcntl
+except ImportError:   # Windows
+    fcntl = None
+    import msvcrt
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 RUNS = f"{ROOT}/runs"
 EXP = json.load(open(f"{ROOT}/experiments.json"))
 JOBS = {e["name"]: e for e in EXP}
+SIDE = int(os.environ.get("SIDE", 6))   # at most this many runs on one GPU
 HF_RUNS = "Vail-Holos/pathology-runs"
 MAX_FAILS = 3
 assert len(JOBS) == len(EXP) and all(n in JOBS for e in EXP for n in e["needs"]), "experiments.json: a name is used twice, or a run needs one that isn't there"
-mutex, running, given_up, told = threading.Lock(), set(), set(), set()
+mutex, running, given_up, told, good = threading.Lock(), {}, set(), set(), set()   # running: name -> (GPU, GiB it may need)
+seen, pids, began, SPARE = {}, {}, {}, 2   # GiB left free on every GPU
+mutex_table = threading.Lock()
 done = lambda n: os.path.exists(f"{RUNS}/{n}/DONE")
 
 
 def chosen(names):
-    """Runs of these names and groups, those that others need first."""
+    """Runs of these names and groups: those that others need first, then the long ones, so no GPU is left alone with a long run at the end."""
     out = [e["name"] for n in names for e in EXP if n in ("all", e["name"], e["group"])]
-    return sorted(dict.fromkeys(out), key=lambda n: not any(n in JOBS[m]["needs"] for m in out))
+    return sorted(dict.fromkeys(out), key=lambda n: (not any(n in JOBS[m]["needs"] for m in out), -JOBS[n].get("long", 0)))
 
 
 def wanted(do):
@@ -63,8 +72,11 @@ def gpus():
 
 def state(n, **kw):
     with open(f"{RUNS}/{n}/state.tmp", "w") as f:
-        json.dump(dict(kw, desc=JOBS[n]["about"], t=time.time(), host=os.uname().nodename), f)
-    os.replace(f"{RUNS}/{n}/state.tmp", f"{RUNS}/{n}/state.json")
+        json.dump(dict(kw, desc=JOBS[n]["about"], t=time.time(), host=platform.node()), f)
+    try:
+        os.replace(f"{RUNS}/{n}/state.tmp", f"{RUNS}/{n}/state.json")
+    except PermissionError:   # Windows, when another copy writes it at the same moment
+        pass
 
 
 def do(n, gpu):
@@ -74,8 +86,11 @@ def do(n, gpu):
     with open(f"{RUNS}/{n}/train.log", "a") as f:
         f.write(f"\n+ {' '.join(command(n))}\n")
         f.flush()
-        rc = subprocess.run(command(n), cwd=ROOT, stdout=f, stderr=subprocess.STDOUT,
-                            env=dict(env, CUDA_VISIBLE_DEVICES=gpu, PYTHONUNBUFFERED="1", HF_HUB_OFFLINE="1", OMP_NUM_THREADS="8")).returncode
+        p = subprocess.Popen(command(n), cwd=ROOT, stdout=f, stderr=subprocess.STDOUT,
+                             env=dict(env, CUDA_VISIBLE_DEVICES=gpu, PYTHONUNBUFFERED="1", HF_HUB_OFFLINE="1", OMP_NUM_THREADS="4"))
+        pids[n] = p.pid
+        rc = p.wait()
+        pids.pop(n)
     return rc == 0 and done(n)
 
 
@@ -96,22 +111,61 @@ def waits(n, names):
     return False
 
 
-def take(names):
-    """The first run that can start now, with its lock held; None if there is none."""
+def ram():
+    """GiB of ordinary memory still free for this job. Slurm's own limit counts where there is one."""
+    if os.environ.get("SLURM_MEM_PER_NODE", "").isdigit():
+        return int(os.environ["SLURM_MEM_PER_NODE"]) / 1024 - sum(JOBS[n].get("ram", 8) for n in running)
+    try:
+        free = [int(l.split()[1]) / 2**20 for l in open("/proc/meminfo") if l.startswith("MemAvailable")][0]
+    except (OSError, IndexError):
+        try:
+            import psutil
+            free = psutil.virtual_memory().available / 2**30
+        except ImportError:
+            return 0   # can't tell, so nothing is started beside another run
+    return free - sum(JOBS[n].get("ram", 8) for n in running if time.time() - began.get(n, 0) < 600)   # those that are still filling theirs
+
+
+def someone_else():
+    """Is another person's Python program on the card? Only asked with --polite. Our own runs and what they started don't count."""
+    try:
+        import psutil
+        p = subprocess.run(["nvidia-smi", "--query-compute-apps=pid,process_name", "--format=csv,noheader"], capture_output=True, text=True, timeout=30)
+    except (ImportError, OSError, subprocess.SubprocessError):
+        return True   # can't tell, so wait
+    for l in p.stdout.splitlines():
+        pid, _, name = l.partition(",")
+        try:
+            q = psutil.Process(int(pid))
+            if "python" in name.lower() and not {x.pid for x in [q, *q.parents()]} & {os.getpid(), *pids.values()}:
+                return True
+        except (ValueError, psutil.Error):
+            pass
+    return False
+
+
+def take(names, gpu, gib, fails):
+    """The first run that can start now on this GPU, with its lock held; None if there is none. Runs share a GPU as long as their memory fits."""
+    if "--polite" in sys.argv and (os.path.exists(f"{RUNS}/PAUSE") or someone_else()):
+        return None
     with mutex:
+        here = [m for g, m in running.values() if g == gpu]
         for n in names:
             if n in running or n in given_up or done(n) or waits(n, names):
+                continue
+            need = JOBS[n].get("gib", 1e9) * 1.5 ** fails.get(n, 0)   # one that failed may have run out of memory: give it more room
+            if here and (sum(here) + need > gib - SPARE or JOBS[n].get("ram", 8) > ram() - 4):
                 continue
             os.makedirs(f"{RUNS}/{n}", exist_ok=True)
             f = open(f"{RUNS}/{n}/lock", "w")
             try:
-                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:   # another run.py (a second allocation) has it
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB) if fcntl else msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            except (BlockingIOError, PermissionError):   # another run.py (a second allocation) has it
                 f.close()
                 continue
             except OSError:   # a file system without locks
                 pass
-            running.add(n)
+            running[n], began[n] = (gpu, need), time.time()
             return n, f
     return None
 
@@ -120,9 +174,51 @@ def heartbeat():
     """For dash.py, which may run on another machine (the login machine)."""
     while True:
         with open(f"{RUNS}/alive.tmp", "w") as f:
-            json.dump(dict(t=time.time(), host=os.uname().nodename), f)
+            json.dump(dict(t=time.time(), host=platform.node()), f)
         os.replace(f"{RUNS}/alive.tmp", f"{RUNS}/alive.json")
         time.sleep(15)
+
+
+def usage(ids, every=10):
+    """Logs how busy each GPU is, its memory and what runs on it, in runs/gpu_usage.csv. summary() turns that into one line for each run."""
+    f = f"{RUNS}/gpu_usage.csv"
+    if not os.path.exists(f):
+        open(f, "w").write("time,gpu,busy_percent,memory_mib,total_mib,runs\n")
+    while True:
+        try:
+            p = subprocess.run(["nvidia-smi", "-i", ",".join(ids), "--query-gpu=index,uuid,utilization.gpu,memory.used,memory.total", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=30)
+            rows = [[x.strip() for x in l.split(",")] for l in p.stdout.splitlines() if l.count(",") == 4]
+        except (OSError, subprocess.SubprocessError):
+            rows = []
+        with mutex:
+            now = dict(running)
+        with open(f, "a") as o:
+            for i, uuid, busy, used, total in rows:
+                g = next((g for g in ids if g in (i, uuid)), i)
+                names = [n for n, x in now.items() if x[0] == g]
+                o.write(f"{time.time():.0f},{g},{busy},{used},{total},{'+'.join(names)}\n")
+                for n in names:
+                    if busy.isdigit() and used.isdigit():
+                        seen.setdefault(n, []).append((int(busy), int(used) / 1024, len(names)))
+        time.sleep(every)
+
+
+def summary(n):
+    """Written beside the run's results: how well it used the card, over its whole time there."""
+    s = seen.pop(n, [])
+    if s:
+        d = dict(samples=len(s), busy_percent=round(sum(x[0] for x in s) / len(s)), card_gib_most=round(max(x[1] for x in s), 1), runs_side_by_side=round(sum(x[2] for x in s) / len(s), 1))
+        json.dump(d, open(f"{RUNS}/{n}/gpu.json", "w"))
+        say(f"{n}: GPU {d['busy_percent']}% busy, at most {d['card_gib_most']} GiB on the card, {d['runs_side_by_side']} runs side by side")
+
+
+def table():
+    """Keeps runs/scores.txt up to date, for the page: every finished run with its scores on training and on new patients."""
+    with mutex_table:
+        p = subprocess.run([sys.executable, f"{ROOT}/compare.py"], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        if p.returncode == 0:
+            open(f"{RUNS}/scores.part", "w").write(p.stdout)
+            os.replace(f"{RUNS}/scores.part", f"{RUNS}/scores.txt")
 
 
 def uploader(mode="due"):
@@ -149,10 +245,24 @@ def page():
         last = now
 
 
+def grow(names):
+    """Runs that were added while this job works, because their pictures are ready now, join it at once."""
+    try:
+        new = [n for n in chosen(open(f"{RUNS}/added.txt").read().split()) if n not in names and not unprepared(n)]
+    except OSError:
+        return
+    with mutex:
+        new = [n for n in new if n not in names]
+        names += new
+    if new:
+        say(f"{len(new)} more runs joined: {', '.join(new)}")
+
+
 def worker(gpu, name, gib, names, fails):
     while True:
-        t = take(names)
+        t = take(names, gpu, gib, fails)
         if t is None:
+            grow(names)
             if all(done(n) or n in given_up for n in names):
                 return
             time.sleep(5)
@@ -166,15 +276,23 @@ def worker(gpu, name, gib, names, fails):
             say(f"{n}: {type(e).__name__}: {e}")
         with mutex:
             if ok:
+                good.add(n)
                 say(f"GPU {gpu}: {n} finished")
+                threading.Thread(target=table, daemon=True).start()
                 state(n, status="finished")
+                summary(n)
             else:
                 fails[n] = fails.get(n, 0) + 1
                 say(f"{n} FAILED ({fails[n]} of {MAX_FAILS}), see: bash slurm.sh log {n}")
                 if fails[n] >= MAX_FAILS:
                     given_up.add(n)
                 state(n, status="failed" if n in given_up else "retrying")
-            running.discard(n)
+                if len(fails) >= 3 and not good and not any(os.path.exists(f"{RUNS}/{m}/log.jsonl") and os.path.getsize(f"{RUNS}/{m}/log.jsonl") for m in names):   # not one bad run but something wrong with all of them
+                    why = f"The first {len(fails)} runs all failed, so nothing more is started. Last lines of {n}:\n" + "".join(open(f"{RUNS}/{n}/train.log", errors="replace").readlines()[-15:])
+                    open(f"{RUNS}/STOPPED", "w").write(why)
+                    say(why)
+                    given_up.update(names)
+            running.pop(n, None)
         lock.close()
 
 
@@ -185,6 +303,8 @@ def on_hf(n):
     except (OSError, ValueError, KeyError):
         repo = HF_RUNS
     key = os.environ.get("HF_TOKEN")   # the results repo is private
+    if not key:   # limited keys: nothing was uploaded there by this folder
+        return []
     try:
         q = urllib.request.Request(f"https://huggingface.co/api/models/{repo}/tree/main/{n}", headers={"Authorization": f"Bearer {key}"} if key else {})
         with urllib.request.urlopen(q, timeout=15) as r:
@@ -237,13 +357,16 @@ if __name__ == "__main__":
     names = wanted(sys.argv[1] if len(sys.argv) > 1 else "")
     if not names:
         sys.exit("nothing to run")
+    if os.path.exists(f"{RUNS}/STOPPED"):
+        sys.exit("An earlier job stopped because its first runs all failed: runs/STOPPED. Starting again with slurm.sh clears this.")
     g = gpus()
     os.makedirs(RUNS, exist_ok=True)
     say(f"{', '.join(names)}, {len(g)} GPU(s): " + ", ".join(f"{i} = {n}, {m:.0f} GiB" for i, n, m in g))
+    threading.Thread(target=usage, args=([x[0] for x in g],), daemon=True).start()
     threading.Thread(target=heartbeat, daemon=True).start()
     threading.Thread(target=uploader, daemon=True).start()
     threading.Thread(target=page, daemon=True).start()
-    th = [threading.Thread(target=worker, args=(*x, names, fails)) for fails in [{}] for x in g]
+    th = [threading.Thread(target=worker, args=(*x, names, fails)) for fails in [{}] for x in g for _ in range(SIDE)]
     [t.start() for t in th]
     [t.join() for t in th]
     say("QUEUE DONE" if all(map(done, names)) else "QUEUE ENDED" + (f", gave up on: {', '.join(sorted(given_up))}" if given_up else ""))

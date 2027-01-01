@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np, torch, torch.nn as nn, torch.nn.functional as F
 from safetensors.torch import load_file
 from sklearn.metrics import roc_auc_score, balanced_accuracy_score, confusion_matrix
-from sklearn.model_selection import StratifiedGroupKFold
+from fair import chances, finite, folds, site, unit, warnings, within
 from keep import Run, array, put
 
 POOLS, SEEDS, FOLDS = ("attention", "max", "mean"), 3, 5
@@ -71,6 +71,9 @@ class Data:
             self.classes = classes or sorted({r["label"] for r in self.rows}); self.y = np.array([self.classes.index(r["label"]) for r in self.rows]); self.time = np.zeros(len(self.y), np.float32)
         self.x = [load_file(r["path"])["features"] for r in self.rows]
         self.group = np.array([r["patient_id"] for r in self.rows]); self.ds = np.array([r["dataset"] for r in self.rows])
+        who = [(r["dataset"], r["slide_id"], r["patient_id"]) for r in self.rows]; self.site, self.unit = np.array([site(*w) for w in who]), np.array([unit(*w) for w in who])
+        size = sum(x.numel() * 2 for x in self.x)
+        if DEV == "cuda" and size < .5 * torch.cuda.mem_get_info()[0]: self.x = [x.to(DEV) for x in self.x]      # no copying at every step, so the card never waits
         if center:                                                  # takes out each hospital's average look, no labels needed
             for d in set(self.ds):
                 i = np.flatnonzero(self.ds == d); m = torch.stack([self.x[k].float().mean(0) for k in i]).mean(0)
@@ -80,9 +83,9 @@ class Data:
         xs = []
         for i in idx:
             x = self.x[i]
-            if k and len(x) > k: x = x[torch.from_numpy(rng.choice(len(x), k, replace=False))]
+            if k and len(x) > k: x = x[torch.from_numpy(rng.choice(len(x), k, replace=False)).to(x.device)]
             xs.append(x)
-        mask = torch.zeros(len(xs), max(map(len, xs)), dtype=torch.bool); out = torch.zeros(*mask.shape, xs[0].shape[1])
+        on = xs[0].device; mask = torch.zeros(len(xs), max(map(len, xs)), dtype=torch.bool, device=on); out = torch.zeros(*mask.shape, xs[0].shape[1], device=on)
         for j, x in enumerate(xs): out[j, :len(x)] = x.float(); mask[j, :len(x)] = True
         return out.to(DEV), mask.to(DEV)
 
@@ -106,52 +109,52 @@ def predict(m, d, idx):
 def train_one(d, tr, va, pool, seed, a):
     torch.manual_seed(seed); rng = np.random.default_rng(seed)
     m = Head(pool, len(d.classes), d.x[0].shape[1]).to(DEV)
-    opt = torch.optim.AdamW(m.parameters(), lr=1e-4 if d.surv else 3e-4, weight_decay=1e-4)
+    opt = torch.optim.AdamW(m.parameters(), lr=1e-4 if d.surv else 3e-4, weight_decay=1e-2)
     k = max(8, int(np.median([len(d.x[i]) for i in tr])) // 2)
-    # rare answers are shown as often as common ones, and each hospital's share inside an answer stays as it is
-    n = np.bincount(d.y[tr]); w = 1 / n[d.y[tr]]; w = w / w.sum()
+    w = chances(d.y[tr], d.site[tr])
     best, state, wait = -1, None, 0
     for epoch in range(a.epochs):
         m.train()
         for _ in range(max(1, len(tr) // a.batch)):
             i = rng.choice(tr, a.batch, p=w, replace=not d.surv or len(tr) < a.batch); o = m(*d.batch(i, k, rng))
             if d.surv: loss = cox(o[:, 0], torch.tensor(d.time[i], device=DEV), torch.tensor(d.y[i], device=DEV).float())
-            else: loss = F.cross_entropy(o, torch.tensor(d.y[i], device=DEV))
-            opt.zero_grad(); loss.backward(); opt.step()
+            else: loss = F.cross_entropy(o, torch.tensor(d.y[i], device=DEV), label_smoothing=.05)
+            opt.zero_grad(); finite(loss).backward(); nn.utils.clip_grad_norm_(m.parameters(), 1.); opt.step()
         s = main_score(scores(predict(m, d, va), d, va)); s = 0 if np.isnan(s) else s
         if s > best: best, wait, state = s, 0, {q: v.detach().cpu().clone() for q, v in m.state_dict().items()}
         else:
             wait += 1
             if wait >= 10: break
-    m.load_state_dict(state); return m, best
+    m.load_state_dict(state); m.rounds = epoch + 1; m.known = main_score(scores(predict(m, d, tr), d, tr)); return m, best
 
 
 def fit(a):
     d = Data(a.task, {"train"}, a.features, center=a.center); v = Data(a.task, {"validation"}, a.features, d.classes, a.center)
-    if set(d.group) & set(v.group): raise SystemExit("A patient is in both training and validation. Fix the split first.")
+    if set(d.unit) & set(v.unit): raise SystemExit("A patient or a TCGA hospital is in both training and validation. Fix the split first.")
     name = a.task
     if a.patients:                                                # for the curve: how much does each extra patient help?
         rng, keep = np.random.default_rng(0), []
         for c in np.unique(d.y):
             who = np.unique(d.group[d.y == c]); n = max(FOLDS, round(a.patients * len(who) / len(np.unique(d.group)))); keep += list(np.flatnonzero(np.isin(d.group, rng.permutation(who)[:n]) & (d.y == c)))
-        keep = np.sort(keep); d.x = [d.x[i] for i in keep]; d.y, d.time, d.group, d.ds = d.y[keep], d.time[keep], d.group[keep], d.ds[keep]; name += f"_{a.patients}_patients"
+        keep = np.sort(keep); d.x = [d.x[i] for i in keep]; d.y, d.time, d.group, d.ds, d.site, d.unit = d.y[keep], d.time[keep], d.group[keep], d.ds[keep], d.site[keep], d.unit[keep]; name += f"_{a.patients}_patients"
     print(name, "train", len(d.y), np.bincount(d.y).tolist(), "validation", len(v.y), np.bincount(v.y).tolist(), "answers", d.classes, flush=True)
-    run = Run(a.out); old = {(l["pool"], l["seed"], l["fold"]): l["score"] for l in run.lines()}; ep, total = 0, len(a.pools) * SEEDS * FOLDS
+    run = Run(a.out); old = {(l["pool"], l["seed"], l["fold"]): (l["score"], l["train_score"]) for l in run.lines()}; ep, total = 0, len(a.pools) * SEEDS * FOLDS
     for pool in a.pools:
-        out = Path(a.out) / pool; out.mkdir(parents=True, exist_ok=True); logits, inner = [], []
+        out = Path(a.out) / pool; out.mkdir(parents=True, exist_ok=True); logits, inner, known = [], [], []
         for seed in range(SEEDS):
-            for f, (tr, va) in enumerate(StratifiedGroupKFold(FOLDS, shuffle=True, random_state=seed).split(d.y, d.y, d.group)):
+            for f, (tr, va) in enumerate(folds(d.y, d.unit, seed, FOLDS)):
                 at = out / f"s{seed}f{f}"; run.progress(ep, 0, total, 0)
                 if (pool, seed, f) not in old:                     # each head has its own seed, so skipping finished ones changes nothing
                     t0 = time.time(); m, b = train_one(d, tr, va, pool, 100 * seed + f, a); z = predict(m, v, np.arange(len(v.y)))
                     put(f"{at}.pt", lambda q: torch.save(m.state_dict(), q)); array(f"{at}_validation.npy", z)
-                    run.log(ep=ep, loss=round(1 - b, 4), sec=round(time.time() - t0, 1), pool=pool, seed=seed, fold=f, score=b); old[pool, seed, f] = b
-                inner.append(old[pool, seed, f]); logits.append(np.load(f"{at}_validation.npy")); ep += 1
+                    run.log(ep=ep, loss=round(1 - b, 4), sec=round(time.time() - t0, 1), pool=pool, seed=seed, fold=f, score=b, train_score=m.known, gap=round(m.known - b, 4), rounds=m.rounds); old[pool, seed, f] = b, m.known
+                inner.append(old[pool, seed, f][0]); known.append(old[pool, seed, f][1]); logits.append(np.load(f"{at}_validation.npy")); ep += 1
         z = np.mean(logits, 0); s = scores(z, v, np.arange(len(v.y)))
         each = {str(h): scores(z[v.ds == h], v, np.flatnonzero(v.ds == h)) for h in sorted(set(v.ds))}       # a head that only knows the hospital fails here
+        inside = None if d.surv else within(v.y, torch.softmax(torch.from_numpy(z), 1).numpy(), v.site); warn = warnings(np.mean(known), np.mean(inner), inside, main_score(s))
         np.save(out / "validation_logits.npy", z)
-        (out / "result.json").write_text(json.dumps(dict(task=a.task, pool=pool, classes=d.classes, survival=d.surv, center=a.center, inner_folds=[round(float(np.mean(inner)), 4), round(float(np.std(inner)), 4)], validation=s, by_hospital=each), indent=1))
-        print(pool, "folds %.3f" % np.mean(inner), "validation", {q: round(x, 3) for q, x in s.items()}, {h: round(main_score(x), 3) for h, x in each.items()}, flush=True)
+        (out / "result.json").write_text(json.dumps(dict(task=a.task, pool=pool, classes=d.classes, survival=d.surv, center=a.center, inner_folds=[round(float(np.mean(inner)), 4), round(float(np.std(inner)), 4)], training=round(float(np.mean(known)), 4), validation=s, within_hospital=inside, by_hospital=each, warnings=warn), indent=1))
+        print(pool, "training %.3f" % np.mean(known), "folds %.3f" % np.mean(inner), "validation", {q: round(x, 3) for q, x in s.items()}, {h: round(main_score(x), 3) for h, x in each.items()}, "within a hospital", inside, *warn, flush=True)
     run.done()
 
 
@@ -165,10 +168,10 @@ def lock(a):
     if not d.surv:                                                # calibration: one number that makes "80% sure" mean 80%
         z, y = torch.from_numpy(np.load(base / pick / "validation_logits.npy")).double(), torch.from_numpy(d.y)
         t = float(min(np.geomspace(.1, 10, 200), key=lambda q: F.cross_entropy(z / q, y).item()))
-    tr = Data(a.task, {"train"}, a.features, r[pick]["classes"], r[pick]["center"]); mean = torch.stack([x.float().mean(0) for x in tr.x]).numpy()
+    tr = Data(a.task, {"train"}, a.features, r[pick]["classes"], r[pick]["center"]); mean = torch.stack([x.float().mean(0) for x in tr.x]).cpu().numpy()
     mu = mean.mean(0); q = min(64, len(mean) // 4); _, sv, vt = np.linalg.svd(mean - mu, full_matrices=False)
     scale = sv[:q] / np.sqrt(len(mean)); far = lambda x: (((x - mu) @ vt[:q].T / scale) ** 2).sum(1)
-    limit = float(np.quantile(far(torch.stack([x.float().mean(0) for x in d.x]).numpy()), .95))
+    limit = float(np.quantile(far(torch.stack([x.float().mean(0) for x in d.x]).cpu().numpy()), .95))
     np.savez(base / "familiar.npz", mu=mu, vt=vt[:q], scale=scale, limit=limit)
     (base / "lock.json").write_text(json.dumps(dict(pick=pick, validation=v, temperature=t, unfamiliar_above=limit, models_crc={f.name: zlib.crc32(f.read_bytes()) for f in sorted((base / pick).glob("*.pt"))}), indent=1))
     print("locked", pick, {p: round(x, 3) for p, x in v.items()}, "temperature", round(t, 2))
@@ -183,7 +186,7 @@ def test(a):
     for f in sorted((base / l["pick"]).glob("*.pt")):
         if zlib.crc32(f.read_bytes()) != l["models_crc"].get(f.name): raise SystemExit(f"{f.name} changed after the lock.")
         m = Head(l["pick"], len(d.classes), d.x[0].shape[1]).to(DEV); m.load_state_dict(torch.load(f, map_location=DEV, weights_only=True)); z.append(predict(m, d, idx))
-    z = np.mean(z, 0) / l["temperature"]; n = np.load(base / "familiar.npz"); mean = torch.stack([x.float().mean(0) for x in d.x]).numpy()
+    z = np.mean(z, 0) / l["temperature"]; n = np.load(base / "familiar.npz"); mean = torch.stack([x.float().mean(0) for x in d.x]).cpu().numpy()
     odd = (((mean - n["mu"]) @ n["vt"].T / n["scale"]) ** 2).sum(1) > n["limit"]
     rng, res, who = np.random.default_rng(0), {}, np.unique(d.group)
     where = {g: np.flatnonzero(d.group == g) for g in who}
