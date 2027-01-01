@@ -52,7 +52,7 @@ def dead(n):
 
 def chosen(names):
     """Runs of these names and groups: those that others need first, then the long ones, so no GPU is left alone with a long run at the end."""
-    out = [e["name"] for n in names for e in EXP if n in ("all", e["name"], e["group"])]
+    out = [e["name"] for n in names for e in EXP if n in (e["name"], e["group"]) or n == "all" and not e.get("extra")]
     return sorted(dict.fromkeys(out), key=lambda n: (not any(n in JOBS[m]["needs"] for m in out), -JOBS[n].get("long", 0)))
 
 

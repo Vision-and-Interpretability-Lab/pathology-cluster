@@ -3,7 +3,7 @@ Tile and patch averages follow each model's own page: H-optimus-0 1,536 numbers,
 
     python src/embed.py --run runs/read-hoptimus-kidney --weights bundle/models/h-optimus-0 --datasets sorce,tcga_kirc
 """
-import argparse, io, os, time
+import argparse, csv, io, os, time
 from pathlib import Path
 import torch, pyarrow.parquet as pq
 from PIL import Image
@@ -41,14 +41,27 @@ class Slides(Dataset):
         return str(self.files[i]), torch.from_numpy(np.stack([np.asarray(Image.open(io.BytesIO(b["bytes"])).convert("RGB")) for b in t["image"]])), torch.tensor(list(zip(t["x"], t["y"])))
 
 
+class Parts(Dataset):
+    """Slides cut in full (src/full.py), up to 40,000 tiles each. One item is 2,048 tiles, so a slide never has to fit in memory as pictures."""
+    def __init__(self, files, n=2048):
+        from full import Tiles
+        self.t = [Tiles(f) for f in files]; self.at = [(k, i, min(i + n, len(t))) for k, t in enumerate(self.t) for i in range(0, len(t), n)]
+        if short := [t.f.name for t in self.t if len(t) < len(t.at) - 1]: raise SystemExit(f"{len(short)} slides were trimmed before this model read them, for example {short[0]}. Cut them again.")
+    def __len__(self): return len(self.at)
+    def __getitem__(self, j):
+        k, i, e = self.at[j]; t = self.t[k]; return k, e == len(t), torch.from_numpy(np.stack([np.asarray(Image.open(io.BytesIO(t[q])).convert("RGB")) for q in range(i, e)]))
+
+
 def main():
-    p = argparse.ArgumentParser(); p.add_argument("--data", default="data/pathology-slide-tiles"); p.add_argument("--out", default="features"); p.add_argument("--model", default="h-optimus-0", choices=MODELS)
+    p = argparse.ArgumentParser(); p.add_argument("--data", default="data/pathology-slide-tiles"); p.add_argument("--full", help="a set from src/full.py: read all its tiles into features-full"); p.add_argument("--part", help="3/8: the third of eight runs that share the slides"); p.add_argument("--out", default=""); p.add_argument("--model", default="h-optimus-0", choices=MODELS)
     p.add_argument("--datasets", default="", help="empty means all"); p.add_argument("--batch", type=int, default=256); p.add_argument("--workers", type=int, default=min(8, os.cpu_count() or 2)); p.add_argument("--limit", type=int); p.add_argument("--run", help="folder for the log, progress and DONE")
     p.add_argument("--weights", help="folder with config.json and the weights, if this computer isn't signed in to Hugging Face"); a = p.parse_args()
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     if dev == "cpu" and a.model != "test": raise SystemExit("PyTorch can't see the graphics card. Run: bash slurm.sh gpu")
-    out, want = Path(a.out) / a.model, set(filter(None, a.datasets.split(",")))
+    out, want = Path(a.out or ("features-full" if a.full else "features")) / a.model, set(filter(None, a.datasets.split(",")))
     files = [f for f in sorted(Path(a.data).glob("data/*/*/*.parquet")) if not want or f.parent.name in want]
+    if a.full: files = [Path("full") / r["dataset"] / f"{r['slide']}.jpgs" for r in csv.DictReader(open(f"prepared/{a.full}/index.csv"))]
+    if a.part: i, n = map(int, a.part.split("/")); files = files[i - 1::n]
     todo = [f for f in files if not (out / f.parent.name / f"{f.stem}.safetensors").exists()][:a.limit]
     print(len(files), "slides,", len(todo), "to read", flush=True)
     if not files: raise SystemExit("No tile files for these datasets. Run: bash slurm.sh setup")
@@ -56,8 +69,18 @@ def main():
     net = load(a.model, a.weights, dev)
     n, t0 = 0, time.time(); mean, std = (torch.tensor(q, device=dev).view(1, 3, 1, 1) for q in MODELS[a.model][1])
     with torch.inference_mode(), torch.autocast(dev, torch.float16, enabled=dev == "cuda"):
-        for k, (name, x, xy) in enumerate(DataLoader(Slides(todo), batch_size=None, num_workers=a.workers, pin_memory=dev == "cuda"), 1):
-            f = torch.cat([net((b.to(dev, non_blocking=True).permute(0, 3, 1, 2).float() / 255 - mean) / std).float().cpu() for b in x.split(a.batch)])
+        read = lambda x: torch.cat([net((b.to(dev, non_blocking=True).permute(0, 3, 1, 2).float() / 255 - mean) / std).float().cpu() for b in x.split(a.batch)])
+
+        def slides():
+            feed = lambda d: DataLoader(d, batch_size=None, num_workers=a.workers, pin_memory=dev == "cuda")
+            if not a.full:
+                for name, x, xy in feed(Slides(todo)): yield name, read(x), xy
+                return
+            d, got = Parts(todo), []
+            for j, last, x in feed(d):
+                got.append(read(x).half())
+                if last: yield str(todo[j]), torch.cat(got), torch.from_numpy(d.t[j].xy); got = []
+        for k, (name, f, xy) in enumerate(slides(), 1):
             if not torch.isfinite(f).all(): raise SystemExit(f"Invalid numbers for {name}. Stopping.")
             name = Path(name); dest = out / name.parent.name / f"{name.stem}.safetensors"; dest.parent.mkdir(parents=True, exist_ok=True)
             save_file({"features": f.half(), "coords": xy}, str(dest) + ".part", metadata={"model": a.model}); os.replace(str(dest) + ".part", dest)

@@ -1,0 +1,16 @@
+# only for the rented computers that cut slides (src/vm.py, src/push.py), and for src/full.py cut. aria2c comes from the system: apt install aria2
+google-cloud-storage
+huggingface_hub==2.9.0
+hf_xet
+requests
+numpy
+pillow
+opencv-python-headless
+openslide-python
+openslide-bin
+wsidicom==0.38.1
+imagecodecs
+pylibjpeg-openjpeg
+pylibCZIrw>=5
+pyisyntax>=0.1.7
+safetensors

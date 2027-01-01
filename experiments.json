@@ -2821,5 +2821,811 @@
   "models": [],
   "gib": 4,
   "ram": 10
+ },
+ {
+  "name": "full-read-hoptimus-kidney-grade-1",
+  "group": "full-read",
+  "about": "h-optimus-0 reads up to 12,000 tiles of each of the kidney grade slides, part 1 of 8",
+  "script": "embed.py",
+  "flags": "--model h-optimus-0 --weights bundle/models/h-optimus-0 --full full-kidney-grade --part 1/8",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "sets": [
+   "full-kidney-grade"
+  ],
+  "gib": 20,
+  "ram": 24,
+  "long": 20,
+  "extra": true
+ },
+ {
+  "name": "full-read-hoptimus-kidney-grade-2",
+  "group": "full-read",
+  "about": "h-optimus-0 reads up to 12,000 tiles of each of the kidney grade slides, part 2 of 8",
+  "script": "embed.py",
+  "flags": "--model h-optimus-0 --weights bundle/models/h-optimus-0 --full full-kidney-grade --part 2/8",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "sets": [
+   "full-kidney-grade"
+  ],
+  "gib": 20,
+  "ram": 24,
+  "long": 20,
+  "extra": true
+ },
+ {
+  "name": "full-read-hoptimus-kidney-grade-3",
+  "group": "full-read",
+  "about": "h-optimus-0 reads up to 12,000 tiles of each of the kidney grade slides, part 3 of 8",
+  "script": "embed.py",
+  "flags": "--model h-optimus-0 --weights bundle/models/h-optimus-0 --full full-kidney-grade --part 3/8",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "sets": [
+   "full-kidney-grade"
+  ],
+  "gib": 20,
+  "ram": 24,
+  "long": 20,
+  "extra": true
+ },
+ {
+  "name": "full-read-hoptimus-kidney-grade-4",
+  "group": "full-read",
+  "about": "h-optimus-0 reads up to 12,000 tiles of each of the kidney grade slides, part 4 of 8",
+  "script": "embed.py",
+  "flags": "--model h-optimus-0 --weights bundle/models/h-optimus-0 --full full-kidney-grade --part 4/8",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "sets": [
+   "full-kidney-grade"
+  ],
+  "gib": 20,
+  "ram": 24,
+  "long": 20,
+  "extra": true
+ },
+ {
+  "name": "full-read-hoptimus-kidney-grade-5",
+  "group": "full-read",
+  "about": "h-optimus-0 reads up to 12,000 tiles of each of the kidney grade slides, part 5 of 8",
+  "script": "embed.py",
+  "flags": "--model h-optimus-0 --weights bundle/models/h-optimus-0 --full full-kidney-grade --part 5/8",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "sets": [
+   "full-kidney-grade"
+  ],
+  "gib": 20,
+  "ram": 24,
+  "long": 20,
+  "extra": true
+ },
+ {
+  "name": "full-read-hoptimus-kidney-grade-6",
+  "group": "full-read",
+  "about": "h-optimus-0 reads up to 12,000 tiles of each of the kidney grade slides, part 6 of 8",
+  "script": "embed.py",
+  "flags": "--model h-optimus-0 --weights bundle/models/h-optimus-0 --full full-kidney-grade --part 6/8",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "sets": [
+   "full-kidney-grade"
+  ],
+  "gib": 20,
+  "ram": 24,
+  "long": 20,
+  "extra": true
+ },
+ {
+  "name": "full-read-hoptimus-kidney-grade-7",
+  "group": "full-read",
+  "about": "h-optimus-0 reads up to 12,000 tiles of each of the kidney grade slides, part 7 of 8",
+  "script": "embed.py",
+  "flags": "--model h-optimus-0 --weights bundle/models/h-optimus-0 --full full-kidney-grade --part 7/8",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "sets": [
+   "full-kidney-grade"
+  ],
+  "gib": 20,
+  "ram": 24,
+  "long": 20,
+  "extra": true
+ },
+ {
+  "name": "full-read-hoptimus-kidney-grade-8",
+  "group": "full-read",
+  "about": "h-optimus-0 reads up to 12,000 tiles of each of the kidney grade slides, part 8 of 8",
+  "script": "embed.py",
+  "flags": "--model h-optimus-0 --weights bundle/models/h-optimus-0 --full full-kidney-grade --part 8/8",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "sets": [
+   "full-kidney-grade"
+  ],
+  "gib": 20,
+  "ram": 24,
+  "long": 20,
+  "extra": true
+ },
+ {
+  "name": "full-heads-kidney-grade-hoptimus-270",
+  "group": "full-heads",
+  "about": "Small heads on h-optimus-0: kidney grade, 270 tiles of each slide",
+  "script": "train_heads.py",
+  "flags": "--task kidney_grade --features features-full/h-optimus-0 --most 4096 --first 270",
+  "needs": [
+   "full-read-hoptimus-kidney-grade-1",
+   "full-read-hoptimus-kidney-grade-2",
+   "full-read-hoptimus-kidney-grade-3",
+   "full-read-hoptimus-kidney-grade-4",
+   "full-read-hoptimus-kidney-grade-5",
+   "full-read-hoptimus-kidney-grade-6",
+   "full-read-hoptimus-kidney-grade-7",
+   "full-read-hoptimus-kidney-grade-8"
+  ],
+  "datasets": [],
+  "models": [],
+  "sets": [
+   "full-kidney-grade"
+  ],
+  "gib": 20,
+  "ram": 40,
+  "long": 6,
+  "extra": true
+ },
+ {
+  "name": "full-heads-kidney-grade-hoptimus-2000",
+  "group": "full-heads",
+  "about": "Small heads on h-optimus-0: kidney grade, 2000 tiles of each slide",
+  "script": "train_heads.py",
+  "flags": "--task kidney_grade --features features-full/h-optimus-0 --most 4096 --first 2000",
+  "needs": [
+   "full-read-hoptimus-kidney-grade-1",
+   "full-read-hoptimus-kidney-grade-2",
+   "full-read-hoptimus-kidney-grade-3",
+   "full-read-hoptimus-kidney-grade-4",
+   "full-read-hoptimus-kidney-grade-5",
+   "full-read-hoptimus-kidney-grade-6",
+   "full-read-hoptimus-kidney-grade-7",
+   "full-read-hoptimus-kidney-grade-8"
+  ],
+  "datasets": [],
+  "models": [],
+  "sets": [
+   "full-kidney-grade"
+  ],
+  "gib": 20,
+  "ram": 40,
+  "long": 6,
+  "extra": true
+ },
+ {
+  "name": "full-heads-kidney-grade-hoptimus-all",
+  "group": "full-heads",
+  "about": "Small heads on h-optimus-0: kidney grade, up to 12,000 tiles of each slide",
+  "script": "train_heads.py",
+  "flags": "--task kidney_grade --features features-full/h-optimus-0 --most 4096",
+  "needs": [
+   "full-read-hoptimus-kidney-grade-1",
+   "full-read-hoptimus-kidney-grade-2",
+   "full-read-hoptimus-kidney-grade-3",
+   "full-read-hoptimus-kidney-grade-4",
+   "full-read-hoptimus-kidney-grade-5",
+   "full-read-hoptimus-kidney-grade-6",
+   "full-read-hoptimus-kidney-grade-7",
+   "full-read-hoptimus-kidney-grade-8"
+  ],
+  "datasets": [],
+  "models": [],
+  "sets": [
+   "full-kidney-grade"
+  ],
+  "gib": 20,
+  "ram": 40,
+  "long": 6,
+  "extra": true
+ },
+ {
+  "name": "full-heads-kidney-grade-tcga-hoptimus-270",
+  "group": "full-heads",
+  "about": "Small heads on h-optimus-0: kidney grade tcga, 270 tiles of each slide",
+  "script": "train_heads.py",
+  "flags": "--task kidney_grade_with_tcga --features features-full/h-optimus-0 --most 4096 --first 270",
+  "needs": [
+   "full-read-hoptimus-kidney-grade-1",
+   "full-read-hoptimus-kidney-grade-2",
+   "full-read-hoptimus-kidney-grade-3",
+   "full-read-hoptimus-kidney-grade-4",
+   "full-read-hoptimus-kidney-grade-5",
+   "full-read-hoptimus-kidney-grade-6",
+   "full-read-hoptimus-kidney-grade-7",
+   "full-read-hoptimus-kidney-grade-8"
+  ],
+  "datasets": [],
+  "models": [],
+  "sets": [
+   "full-kidney-grade"
+  ],
+  "gib": 20,
+  "ram": 40,
+  "long": 6,
+  "extra": true
+ },
+ {
+  "name": "full-heads-kidney-grade-tcga-hoptimus-2000",
+  "group": "full-heads",
+  "about": "Small heads on h-optimus-0: kidney grade tcga, 2000 tiles of each slide",
+  "script": "train_heads.py",
+  "flags": "--task kidney_grade_with_tcga --features features-full/h-optimus-0 --most 4096 --first 2000",
+  "needs": [
+   "full-read-hoptimus-kidney-grade-1",
+   "full-read-hoptimus-kidney-grade-2",
+   "full-read-hoptimus-kidney-grade-3",
+   "full-read-hoptimus-kidney-grade-4",
+   "full-read-hoptimus-kidney-grade-5",
+   "full-read-hoptimus-kidney-grade-6",
+   "full-read-hoptimus-kidney-grade-7",
+   "full-read-hoptimus-kidney-grade-8"
+  ],
+  "datasets": [],
+  "models": [],
+  "sets": [
+   "full-kidney-grade"
+  ],
+  "gib": 20,
+  "ram": 40,
+  "long": 6,
+  "extra": true
+ },
+ {
+  "name": "full-heads-kidney-grade-tcga-hoptimus-all",
+  "group": "full-heads",
+  "about": "Small heads on h-optimus-0: kidney grade tcga, up to 12,000 tiles of each slide",
+  "script": "train_heads.py",
+  "flags": "--task kidney_grade_with_tcga --features features-full/h-optimus-0 --most 4096",
+  "needs": [
+   "full-read-hoptimus-kidney-grade-1",
+   "full-read-hoptimus-kidney-grade-2",
+   "full-read-hoptimus-kidney-grade-3",
+   "full-read-hoptimus-kidney-grade-4",
+   "full-read-hoptimus-kidney-grade-5",
+   "full-read-hoptimus-kidney-grade-6",
+   "full-read-hoptimus-kidney-grade-7",
+   "full-read-hoptimus-kidney-grade-8"
+  ],
+  "datasets": [],
+  "models": [],
+  "sets": [
+   "full-kidney-grade"
+  ],
+  "gib": 20,
+  "ram": 40,
+  "long": 6,
+  "extra": true
+ },
+ {
+  "name": "full-read-virchow-kidney-grade-1",
+  "group": "full-read",
+  "about": "virchow reads up to 12,000 tiles of each of the kidney grade slides, part 1 of 8",
+  "script": "embed.py",
+  "flags": "--model virchow --weights bundle/models/virchow --full full-kidney-grade --part 1/8",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "virchow"
+  ],
+  "sets": [
+   "full-kidney-grade"
+  ],
+  "gib": 20,
+  "ram": 24,
+  "long": 20,
+  "extra": true
+ },
+ {
+  "name": "full-read-virchow-kidney-grade-2",
+  "group": "full-read",
+  "about": "virchow reads up to 12,000 tiles of each of the kidney grade slides, part 2 of 8",
+  "script": "embed.py",
+  "flags": "--model virchow --weights bundle/models/virchow --full full-kidney-grade --part 2/8",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "virchow"
+  ],
+  "sets": [
+   "full-kidney-grade"
+  ],
+  "gib": 20,
+  "ram": 24,
+  "long": 20,
+  "extra": true
+ },
+ {
+  "name": "full-read-virchow-kidney-grade-3",
+  "group": "full-read",
+  "about": "virchow reads up to 12,000 tiles of each of the kidney grade slides, part 3 of 8",
+  "script": "embed.py",
+  "flags": "--model virchow --weights bundle/models/virchow --full full-kidney-grade --part 3/8",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "virchow"
+  ],
+  "sets": [
+   "full-kidney-grade"
+  ],
+  "gib": 20,
+  "ram": 24,
+  "long": 20,
+  "extra": true
+ },
+ {
+  "name": "full-read-virchow-kidney-grade-4",
+  "group": "full-read",
+  "about": "virchow reads up to 12,000 tiles of each of the kidney grade slides, part 4 of 8",
+  "script": "embed.py",
+  "flags": "--model virchow --weights bundle/models/virchow --full full-kidney-grade --part 4/8",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "virchow"
+  ],
+  "sets": [
+   "full-kidney-grade"
+  ],
+  "gib": 20,
+  "ram": 24,
+  "long": 20,
+  "extra": true
+ },
+ {
+  "name": "full-read-virchow-kidney-grade-5",
+  "group": "full-read",
+  "about": "virchow reads up to 12,000 tiles of each of the kidney grade slides, part 5 of 8",
+  "script": "embed.py",
+  "flags": "--model virchow --weights bundle/models/virchow --full full-kidney-grade --part 5/8",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "virchow"
+  ],
+  "sets": [
+   "full-kidney-grade"
+  ],
+  "gib": 20,
+  "ram": 24,
+  "long": 20,
+  "extra": true
+ },
+ {
+  "name": "full-read-virchow-kidney-grade-6",
+  "group": "full-read",
+  "about": "virchow reads up to 12,000 tiles of each of the kidney grade slides, part 6 of 8",
+  "script": "embed.py",
+  "flags": "--model virchow --weights bundle/models/virchow --full full-kidney-grade --part 6/8",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "virchow"
+  ],
+  "sets": [
+   "full-kidney-grade"
+  ],
+  "gib": 20,
+  "ram": 24,
+  "long": 20,
+  "extra": true
+ },
+ {
+  "name": "full-read-virchow-kidney-grade-7",
+  "group": "full-read",
+  "about": "virchow reads up to 12,000 tiles of each of the kidney grade slides, part 7 of 8",
+  "script": "embed.py",
+  "flags": "--model virchow --weights bundle/models/virchow --full full-kidney-grade --part 7/8",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "virchow"
+  ],
+  "sets": [
+   "full-kidney-grade"
+  ],
+  "gib": 20,
+  "ram": 24,
+  "long": 20,
+  "extra": true
+ },
+ {
+  "name": "full-read-virchow-kidney-grade-8",
+  "group": "full-read",
+  "about": "virchow reads up to 12,000 tiles of each of the kidney grade slides, part 8 of 8",
+  "script": "embed.py",
+  "flags": "--model virchow --weights bundle/models/virchow --full full-kidney-grade --part 8/8",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "virchow"
+  ],
+  "sets": [
+   "full-kidney-grade"
+  ],
+  "gib": 20,
+  "ram": 24,
+  "long": 20,
+  "extra": true
+ },
+ {
+  "name": "full-heads-kidney-grade-virchow-270",
+  "group": "full-heads",
+  "about": "Small heads on virchow: kidney grade, 270 tiles of each slide",
+  "script": "train_heads.py",
+  "flags": "--task kidney_grade --features features-full/virchow --most 4096 --first 270",
+  "needs": [
+   "full-read-virchow-kidney-grade-1",
+   "full-read-virchow-kidney-grade-2",
+   "full-read-virchow-kidney-grade-3",
+   "full-read-virchow-kidney-grade-4",
+   "full-read-virchow-kidney-grade-5",
+   "full-read-virchow-kidney-grade-6",
+   "full-read-virchow-kidney-grade-7",
+   "full-read-virchow-kidney-grade-8"
+  ],
+  "datasets": [],
+  "models": [],
+  "sets": [
+   "full-kidney-grade"
+  ],
+  "gib": 20,
+  "ram": 40,
+  "long": 6,
+  "extra": true
+ },
+ {
+  "name": "full-heads-kidney-grade-virchow-2000",
+  "group": "full-heads",
+  "about": "Small heads on virchow: kidney grade, 2000 tiles of each slide",
+  "script": "train_heads.py",
+  "flags": "--task kidney_grade --features features-full/virchow --most 4096 --first 2000",
+  "needs": [
+   "full-read-virchow-kidney-grade-1",
+   "full-read-virchow-kidney-grade-2",
+   "full-read-virchow-kidney-grade-3",
+   "full-read-virchow-kidney-grade-4",
+   "full-read-virchow-kidney-grade-5",
+   "full-read-virchow-kidney-grade-6",
+   "full-read-virchow-kidney-grade-7",
+   "full-read-virchow-kidney-grade-8"
+  ],
+  "datasets": [],
+  "models": [],
+  "sets": [
+   "full-kidney-grade"
+  ],
+  "gib": 20,
+  "ram": 40,
+  "long": 6,
+  "extra": true
+ },
+ {
+  "name": "full-heads-kidney-grade-virchow-all",
+  "group": "full-heads",
+  "about": "Small heads on virchow: kidney grade, up to 12,000 tiles of each slide",
+  "script": "train_heads.py",
+  "flags": "--task kidney_grade --features features-full/virchow --most 4096",
+  "needs": [
+   "full-read-virchow-kidney-grade-1",
+   "full-read-virchow-kidney-grade-2",
+   "full-read-virchow-kidney-grade-3",
+   "full-read-virchow-kidney-grade-4",
+   "full-read-virchow-kidney-grade-5",
+   "full-read-virchow-kidney-grade-6",
+   "full-read-virchow-kidney-grade-7",
+   "full-read-virchow-kidney-grade-8"
+  ],
+  "datasets": [],
+  "models": [],
+  "sets": [
+   "full-kidney-grade"
+  ],
+  "gib": 20,
+  "ram": 40,
+  "long": 6,
+  "extra": true
+ },
+ {
+  "name": "full-heads-kidney-grade-tcga-virchow-270",
+  "group": "full-heads",
+  "about": "Small heads on virchow: kidney grade tcga, 270 tiles of each slide",
+  "script": "train_heads.py",
+  "flags": "--task kidney_grade_with_tcga --features features-full/virchow --most 4096 --first 270",
+  "needs": [
+   "full-read-virchow-kidney-grade-1",
+   "full-read-virchow-kidney-grade-2",
+   "full-read-virchow-kidney-grade-3",
+   "full-read-virchow-kidney-grade-4",
+   "full-read-virchow-kidney-grade-5",
+   "full-read-virchow-kidney-grade-6",
+   "full-read-virchow-kidney-grade-7",
+   "full-read-virchow-kidney-grade-8"
+  ],
+  "datasets": [],
+  "models": [],
+  "sets": [
+   "full-kidney-grade"
+  ],
+  "gib": 20,
+  "ram": 40,
+  "long": 6,
+  "extra": true
+ },
+ {
+  "name": "full-heads-kidney-grade-tcga-virchow-2000",
+  "group": "full-heads",
+  "about": "Small heads on virchow: kidney grade tcga, 2000 tiles of each slide",
+  "script": "train_heads.py",
+  "flags": "--task kidney_grade_with_tcga --features features-full/virchow --most 4096 --first 2000",
+  "needs": [
+   "full-read-virchow-kidney-grade-1",
+   "full-read-virchow-kidney-grade-2",
+   "full-read-virchow-kidney-grade-3",
+   "full-read-virchow-kidney-grade-4",
+   "full-read-virchow-kidney-grade-5",
+   "full-read-virchow-kidney-grade-6",
+   "full-read-virchow-kidney-grade-7",
+   "full-read-virchow-kidney-grade-8"
+  ],
+  "datasets": [],
+  "models": [],
+  "sets": [
+   "full-kidney-grade"
+  ],
+  "gib": 20,
+  "ram": 40,
+  "long": 6,
+  "extra": true
+ },
+ {
+  "name": "full-heads-kidney-grade-tcga-virchow-all",
+  "group": "full-heads",
+  "about": "Small heads on virchow: kidney grade tcga, up to 12,000 tiles of each slide",
+  "script": "train_heads.py",
+  "flags": "--task kidney_grade_with_tcga --features features-full/virchow --most 4096",
+  "needs": [
+   "full-read-virchow-kidney-grade-1",
+   "full-read-virchow-kidney-grade-2",
+   "full-read-virchow-kidney-grade-3",
+   "full-read-virchow-kidney-grade-4",
+   "full-read-virchow-kidney-grade-5",
+   "full-read-virchow-kidney-grade-6",
+   "full-read-virchow-kidney-grade-7",
+   "full-read-virchow-kidney-grade-8"
+  ],
+  "datasets": [],
+  "models": [],
+  "sets": [
+   "full-kidney-grade"
+  ],
+  "gib": 20,
+  "ram": 40,
+  "long": 6,
+  "extra": true
+ },
+ {
+  "name": "full-tuned-kidney-grade-fold1",
+  "group": "full-tuned",
+  "about": "H-optimus-0 tuned on SORCE kidney grade, fold 1 of 5, up to 12,000 tiles of each slide",
+  "script": "tune.py",
+  "flags": "--task kidney_grade --arm tuned --fold 0 --weights bundle/models/h-optimus-0 --full --tiles 32",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 42,
+  "ram": 24,
+  "long": 20,
+  "sets": [
+   "full-kidney-grade"
+  ],
+  "extra": true
+ },
+ {
+  "name": "full-tuned-kidney-grade-fold2",
+  "group": "full-tuned",
+  "about": "H-optimus-0 tuned on SORCE kidney grade, fold 2 of 5, up to 12,000 tiles of each slide",
+  "script": "tune.py",
+  "flags": "--task kidney_grade --arm tuned --fold 1 --weights bundle/models/h-optimus-0 --full --tiles 32",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 42,
+  "ram": 24,
+  "long": 20,
+  "sets": [
+   "full-kidney-grade"
+  ],
+  "extra": true
+ },
+ {
+  "name": "full-tuned-kidney-grade-fold3",
+  "group": "full-tuned",
+  "about": "H-optimus-0 tuned on SORCE kidney grade, fold 3 of 5, up to 12,000 tiles of each slide",
+  "script": "tune.py",
+  "flags": "--task kidney_grade --arm tuned --fold 2 --weights bundle/models/h-optimus-0 --full --tiles 32",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 42,
+  "ram": 24,
+  "long": 20,
+  "sets": [
+   "full-kidney-grade"
+  ],
+  "extra": true
+ },
+ {
+  "name": "full-tuned-kidney-grade-fold4",
+  "group": "full-tuned",
+  "about": "H-optimus-0 tuned on SORCE kidney grade, fold 4 of 5, up to 12,000 tiles of each slide",
+  "script": "tune.py",
+  "flags": "--task kidney_grade --arm tuned --fold 3 --weights bundle/models/h-optimus-0 --full --tiles 32",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 42,
+  "ram": 24,
+  "long": 20,
+  "sets": [
+   "full-kidney-grade"
+  ],
+  "extra": true
+ },
+ {
+  "name": "full-tuned-kidney-grade-fold5",
+  "group": "full-tuned",
+  "about": "H-optimus-0 tuned on SORCE kidney grade, fold 5 of 5, up to 12,000 tiles of each slide",
+  "script": "tune.py",
+  "flags": "--task kidney_grade --arm tuned --fold 4 --weights bundle/models/h-optimus-0 --full --tiles 32",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 42,
+  "ram": 24,
+  "long": 20,
+  "sets": [
+   "full-kidney-grade"
+  ],
+  "extra": true
+ },
+ {
+  "name": "full-tuned-kidney-grade-tcga-fold1",
+  "group": "full-tuned",
+  "about": "H-optimus-0 tuned on SORCE and TCGA kidney grade, fold 1 of 5, up to 12,000 tiles of each slide",
+  "script": "tune.py",
+  "flags": "--task kidney_grade_with_tcga --arm tuned --fold 0 --weights bundle/models/h-optimus-0 --full --tiles 32",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 42,
+  "ram": 24,
+  "long": 20,
+  "sets": [
+   "full-kidney-grade"
+  ],
+  "extra": true
+ },
+ {
+  "name": "full-tuned-kidney-grade-tcga-fold2",
+  "group": "full-tuned",
+  "about": "H-optimus-0 tuned on SORCE and TCGA kidney grade, fold 2 of 5, up to 12,000 tiles of each slide",
+  "script": "tune.py",
+  "flags": "--task kidney_grade_with_tcga --arm tuned --fold 1 --weights bundle/models/h-optimus-0 --full --tiles 32",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 42,
+  "ram": 24,
+  "long": 20,
+  "sets": [
+   "full-kidney-grade"
+  ],
+  "extra": true
+ },
+ {
+  "name": "full-tuned-kidney-grade-tcga-fold3",
+  "group": "full-tuned",
+  "about": "H-optimus-0 tuned on SORCE and TCGA kidney grade, fold 3 of 5, up to 12,000 tiles of each slide",
+  "script": "tune.py",
+  "flags": "--task kidney_grade_with_tcga --arm tuned --fold 2 --weights bundle/models/h-optimus-0 --full --tiles 32",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 42,
+  "ram": 24,
+  "long": 20,
+  "sets": [
+   "full-kidney-grade"
+  ],
+  "extra": true
+ },
+ {
+  "name": "full-tuned-kidney-grade-tcga-fold4",
+  "group": "full-tuned",
+  "about": "H-optimus-0 tuned on SORCE and TCGA kidney grade, fold 4 of 5, up to 12,000 tiles of each slide",
+  "script": "tune.py",
+  "flags": "--task kidney_grade_with_tcga --arm tuned --fold 3 --weights bundle/models/h-optimus-0 --full --tiles 32",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 42,
+  "ram": 24,
+  "long": 20,
+  "sets": [
+   "full-kidney-grade"
+  ],
+  "extra": true
+ },
+ {
+  "name": "full-tuned-kidney-grade-tcga-fold5",
+  "group": "full-tuned",
+  "about": "H-optimus-0 tuned on SORCE and TCGA kidney grade, fold 5 of 5, up to 12,000 tiles of each slide",
+  "script": "tune.py",
+  "flags": "--task kidney_grade_with_tcga --arm tuned --fold 4 --weights bundle/models/h-optimus-0 --full --tiles 32",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "gib": 42,
+  "ram": 24,
+  "long": 20,
+  "sets": [
+   "full-kidney-grade"
+  ],
+  "extra": true
  }
 ]

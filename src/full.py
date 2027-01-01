@@ -1,0 +1,161 @@
+"""Cuts up to 12,000 clean tissue tiles of each slide, or every one with --most 0, where the first sample had 270. Runs where there is internet, without a graphics card.
+
+    python src/full.py cut full-kidney-grade --workers 8      SORCE and TCGA clear cell, the slides of the kidney grade question
+    python src/full.py cut full-kidney                        the other kidney slides. Also: full-glioma, full-lung, full-breast
+    python src/full.py trim full-kidney-grade                 after the read runs: keeps 2,000 random tiles of each slide for tuning, deletes the rest
+    python src/full.py get full-kidney-grade --repo NAME/REPO   instead of cutting: fetches bundles that src/vm.py cut and src/push.py uploaded
+    python src/full.py count                                  what is here
+
+Each slide is downloaded, cut and deleted again. It becomes full/<dataset>/<slide>.jpgs, its tiles one after another in random order, and a small .npz
+with where each begins and where it was on the slide. Because the order is random, the first 2,000 are a fair sample. Safe to stop and start again.
+"""
+import argparse, collections, csv, hashlib, json, os, shutil, tempfile, time
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+import numpy as np
+
+OUT, KEEP, ROOM = Path("full"), 2000, 60e9      # ROOM: disk space that always stays free
+SETS = {"full-kidney-grade": ("kidney_grade_with_tcga",), "full-kidney": ("kidney_type", "kidney_relapse"), "full-glioma": ("glioma_idh", "glioma_1p19q", "glioma_grade"), "full-lung": ("lung_type", "lung_egfr"), "full-breast": ("breast_type",)}
+
+
+def put(f, write): write(Path(f"{f}.part")); os.replace(f"{f}.part", f)
+
+
+class Tiles:
+    """The tiles of one slide. Nothing is loaded until it is asked for, and runs on one machine share what the system keeps in memory."""
+    def __init__(self, f):
+        f = Path(f); z = np.load(f.with_suffix(".npz")); self.at, self.xy = z["at"], z["xy"]; self.f = f; self.b = None; size = f.stat().st_size; self.n = int(np.searchsorted(self.at, size, side="right") - 1)
+        if self.n < 1 or self.at[self.n] != size: raise SystemExit(f"{f} doesn't match its list of tiles. Delete both files and cut again.")
+    def __len__(self): return self.n
+    def __getitem__(self, i):
+        if self.b is None: self.b = np.memmap(self.f, np.uint8, "r")
+        return self.b[self.at[i]:self.at[i + 1]].tobytes()
+
+
+def tiles_of(path, name, f, most=0):
+    """Cuts a slide into f. most: stop at this many clean tiles, a random choice; 0 means all of them. Returns tiles kept, tiles with tissue, bytes."""
+    import cv2, readers as e
+    cv2.setNumThreads(1); f = Path(f); f.parent.mkdir(parents=True, exist_ok=True); at, xy, got = [0], [], {}
+    with e.open_slide(path) as s:
+        where, step, mpp = e.tissue_tiles(s, .25); level = s.get_best_level_for_downsample(step / e.TILE * 1.01); n = round(step / s.level_downsamples[level])
+        order = np.random.default_rng(int(hashlib.sha256(name.encode()).hexdigest()[:8], 16)).permutation(len(where)); side = 6 if n == step else 1; start, end = 0, min(len(where), int(most * 1.05) or len(where))
+        while start < end and (not most or len(got) < most):      # a few more than wanted, since some turn out blank or blurred, and then more if that wasn't enough
+            blocks = collections.defaultdict(list)                # neighbours are read together, so the slide's own squares are unpacked once
+            for k in range(start, end): x, y = map(int, where[order[k]]); blocks[(y // (side * step), x // (side * step)) if side > 1 else k].append((k, x, y))
+            for _, q in sorted(blocks.items()):
+                x0, y0 = min(x for _, x, _ in q), min(y for _, _, y in q); w, h = (max(x for _, x, _ in q) - x0 + n, max(y for _, _, y in q) - y0 + n) if side > 1 else (n, n); big = np.asarray(e.on_white(s.read_region((x0, y0), level, (w, h))))
+                for k, x, y in q:
+                    im = big[y - y0:y - y0 + n, x - x0:x - x0 + n]
+                    im = cv2.resize(im, (e.TILE, e.TILE), interpolation=cv2.INTER_AREA) if n != e.TILE else np.ascontiguousarray(im)
+                    if e.clean(im): got[k] = (cv2.imencode(".jpg", im[..., ::-1], [cv2.IMWRITE_JPEG_QUALITY, 85])[1].tobytes(), x, y)
+            start, end = end, min(len(where), end + max(200, most // 20))
+    if not got: raise ValueError("no clean tiles")
+    with open(f"{f}.part", "wb") as o:
+        for k in sorted(got)[:most or None]: b, x, y = got[k]; o.write(b); at.append(at[-1] + len(b)); xy.append((x, y))
+    put(f.with_suffix(".npz"), lambda p: np.savez(open(p, "wb"), at=np.array(at, np.int64), xy=np.array(xy, np.int32), step=step, mpp=mpp, found=len(where))); os.replace(f"{f}.part", f); return len(xy), len(where), at[-1]
+
+
+def one(job):
+    import readers as e
+    r, room, most = job; f = OUT / r["dataset"] / f"{e.Image_ok(r['slide_id'])}.jpgs"
+    if f.exists() and f.with_suffix(".npz").exists(): return f.stem, ""
+    if shutil.disk_usage(".").free < room: return f.stem, "NoRoom"
+    Path("bundle/slides_tmp").mkdir(parents=True, exist_ok=True); d, t0 = Path(tempfile.mkdtemp(dir="bundle/slides_tmp")), time.time()
+    try:
+        path, size = e.fetch(r["url"], d); t1, c0 = time.time(), time.process_time(); n, found, b = tiles_of(path, r["slide_id"], f, most)
+        print(f"{f.stem}: {n} tiles of {found}, {b / 1e6:.0f} MB, slide {size / 1e9:.2f} GB in {t1 - t0:.0f} s, cut in {time.time() - t1:.0f} s, processor {time.process_time() - c0:.0f} s", flush=True); return f.stem, ""
+    except Exception as x: print(f"{f.stem}: {type(x).__name__}: {x}"[:300], flush=True); return f.stem, type(x).__name__
+    finally: shutil.rmtree(d, ignore_errors=True); Path(f"{f}.part").unlink(missing_ok=True)
+
+
+def rows(name):
+    """Training and validation slides of these questions. Never a test slide."""
+    want = {}
+    for t in SETS[name]:
+        for r in csv.DictReader(open(f"tasks/{t}.csv", encoding="utf-8")):
+            if r["split"] in ("train", "validation"): want[r["dataset"], r["slide_id"]] = r
+    if name == "full-breast": from cut import breast; url = {("tcga_brca", r["slide"]): r["url"] for r in breast()}
+    else: url = {(r["dataset"], r["slide_id"]): r["url"] for r in csv.DictReader(open("data/pathology-slide-tiles/slides.csv", encoding="utf-8"))}
+    if lost := [k for k in want if not url.get(k)]: raise SystemExit(f"{len(lost)} slides have no address, for example {lost[0]}")
+    return [dict(r, url=url[k]) for k, r in sorted(want.items())]
+
+
+def cut(a):
+    todo = rows(a.set)[:a.limit]; print(f"{a.set}: {len(todo)} slides", flush=True)
+    for t in range(3):
+        with ProcessPoolExecutor(a.workers) as ex: why = dict(ex.map(one, [(r, a.room, a.most) for r in todo]))
+        bad = {n: w for n, w in why.items() if w}
+        if "NoRoom" in bad.values(): raise SystemExit(f"Less than {a.room / 1e9:.0f} GB free, so it stopped. Finished slides are kept. Run the read runs and trim, or free some space, then start it again.")
+        if not bad: break
+    if len(bad) > .03 * len(todo): raise SystemExit(f"{len(bad)} of {len(todo)} slides failed. Run it again: finished ones are skipped.")
+    if not a.limit: ready(a, todo)
+
+
+def ready(a, todo):
+    """Writes the list that tells run.py the set is here."""
+    import readers as e
+    bad = [r["slide_id"] for r in todo if not (OUT / r["dataset"] / f"{e.Image_ok(r['slide_id'])}.jpgs").exists()]
+    if bad: raise SystemExit(f"{len(bad)} of {len(todo)} slides are not here yet, for example {bad[0]}. Run it again: finished ones are skipped.")
+    n = collections.Counter(); d = Path("prepared") / a.set; d.mkdir(parents=True, exist_ok=True)
+
+    def write(p):
+        with open(p, "w", newline="") as o:
+            w = csv.writer(o); w.writerow(["dataset", "slide", "tiles"])
+            for r in todo:
+                f = OUT / r["dataset"] / f"{e.Image_ok(r['slide_id'])}.jpgs"
+                if f.exists(): k = len(Tiles(f)); n["slides"] += 1; n["tiles"] += k; w.writerow([r["dataset"], f.stem, k])
+    put(d / "index.csv", write); print(a.set, "is ready:", dict(n), flush=True)
+
+
+def get(a):
+    """Bundles from a public Hugging Face set: each is checked, unpacked into full/ and deleted."""
+    from huggingface_hub import HfApi, hf_hub_download; import tarfile
+    api, tmp = HfApi(token=False), Path("bundle/tiles_tmp"); kw = dict(repo_id=a.repo, repo_type="dataset", token=False); names = [n for n in api.list_repo_files(**kw) if n.startswith(f"bundles/{a.set}/") and n.endswith(".json")]; print(len(names), "bundles", flush=True)
+
+    def take(n):
+        for k in range(20):
+            try: return fetch(n)
+            except Exception as x:
+                if k == 19: raise
+                print(f"{n}: {type(x).__name__}: {x}"[:200] + ". Again in a minute", flush=True); time.sleep(60)
+
+    def fetch(n):
+        j = json.loads(Path(hf_hub_download(filename=n, local_dir=tmp, **kw)).read_text()); want = [OUT / f"{s}.jpgs" for s in j["slides"]]
+        if all(f.exists() and f.with_suffix(".npz").exists() and f.stat().st_size == g["bytes"] for f, g in zip(want, j["slides"].values())): return
+        if shutil.disk_usage(".").free < a.room + 2 * j["size"]: raise SystemExit(f"Less than {a.room / 1e9:.0f} GB free, so it stopped. What is here is kept.")
+        t = Path(hf_hub_download(filename=n[:-5] + ".tar", local_dir=tmp, **kw)); h = hashlib.md5()
+        with open(t, "rb") as s:
+            while b := s.read(1 << 24): h.update(b)
+        if h.hexdigest() != j["md5"]: t.unlink(); raise IOError("wrong checksum")
+        with tarfile.open(t) as q: q.extractall(".", members=[m for m in q if m.isfile() and m.name.startswith("full/")], filter="data")
+        t.unlink(); print(f"{n}: {len(want)} slides", flush=True)
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(a.workers) as ex: list(ex.map(take, names))
+    ready(a, rows(a.set))
+
+
+def trim(a):
+    """Only slides that every model has read in full lose tiles, and only after their saved numbers are counted."""
+    from safetensors import safe_open
+    saved = kept = 0; import readers as e
+    for r in rows(a.set):
+        f = OUT / r["dataset"] / f"{e.Image_ok(r['slide_id'])}.jpgs"
+        if not f.exists(): continue
+        t = Tiles(f); ok = len(t) > KEEP
+        for m in ("h-optimus-0", "virchow"):
+            q = Path("features-full") / m / r["dataset"] / f"{f.stem}.safetensors"
+            if ok: ok = q.exists() and safe_open(q, "pt").get_slice("features").get_shape()[0] == len(t.at) - 1
+        if not ok: kept += 1; continue
+        size = f.stat().st_size; os.truncate(f, int(t.at[KEEP])); saved += size - int(t.at[KEEP])
+    print(f"{saved / 1e9:.0f} GB freed. {kept} slides unchanged: small, trimmed before, or not read by both models yet")
+
+
+def count(a):
+    for d in sorted(OUT.glob("*")):
+        f = [Tiles(q) for q in sorted(d.glob("*.jpgs"))]; print(f"{d.name}: {len(f)} slides, {sum(len(q.at) - 1 for q in f):,} tiles cut, {sum(map(len, f)):,} here, {sum(q.f.stat().st_size for q in f) / 1e9:.1f} GB")
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(); p.add_argument("do", choices=["cut", "get", "trim", "count"]); p.add_argument("set", nargs="?", choices=SETS); p.add_argument("--workers", type=int, default=4); p.add_argument("--limit", type=int); p.add_argument("--most", type=int, default=12000, help="clean tiles of each slide, a random choice. 0: all"); p.add_argument("--repo"); p.add_argument("--room", type=float, default=ROOM); a = p.parse_args()
+    if a.do != "count" and not a.set: raise SystemExit("Which set? " + ", ".join(SETS))
+    dict(cut=cut, get=get, trim=trim, count=count)[a.do](a)

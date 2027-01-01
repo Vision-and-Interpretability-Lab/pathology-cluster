@@ -13,12 +13,13 @@ from PIL import Image
 from concurrent.futures import ThreadPoolExecutor
 from embed import HOPT, IMAGENET
 from fair import chances, finite, folds, recolour, site, unit, warnings, within
+from full import Tiles
 from keep import Run, answers, array, stage
 from lora import LoRA
 from train_heads import Head, cox, scores, main_score, safe, DEV
 
 p = argparse.ArgumentParser(); p.add_argument("--task", required=True); p.add_argument("--arm", required=True, choices=["scratch", "tuned"]); p.add_argument("--fold", type=int, default=0, choices=range(5)); p.add_argument("--out", required=True, help="the run folder"); p.add_argument("--weights"); p.add_argument("--data", default="data/pathology-slide-tiles")
-p.add_argument("--keep", type=int, default=270, help="tiles of each slide held in memory"); p.add_argument("--slides", type=int, default=8, help="slides in a step"); p.add_argument("--tiles", type=int, default=16, help="tiles of each slide in a step"); p.add_argument("--epochs", type=int, default=0); p.add_argument("--stop_ep", type=int, default=0, help="stop after this epoch, to continue later")
+p.add_argument("--full", action="store_true", help="tiles from src/full.py: training draws from up to 12,000 of each slide instead of 270, and final scores use 2,000"); p.add_argument("--keep", type=int, default=0, help="tiles of each slide held in memory"); p.add_argument("--slides", type=int, default=8, help="slides in a step"); p.add_argument("--tiles", type=int, default=16, help="tiles of each slide in a step"); p.add_argument("--epochs", type=int, default=0); p.add_argument("--stop_ep", type=int, default=0, help="stop after this epoch, to continue later")
 p.add_argument("--bench", type=int, default=0, help="only time this many steps"); p.add_argument("--tiny", action="store_true", help="a small stand-in model, to check the code")
 
 
@@ -38,7 +39,7 @@ class Net(nn.Module):
         if self.training:                                         # flips, quarter turns and another lab's colours
             if torch.rand(1) < .5: x = x.flip(3)
             x = torch.rot90(x, int(torch.randint(4, (1,))), (2, 3)); x = recolour(x, self.amount)
-        f = self.body((x - self.mean) / self.std).view(s, t, -1).float()
+        x = (x - self.mean) / self.std; f = (self.body(x) if self.training else torch.cat([self.body(q) for q in x.split(256)])).view(s, t, -1).float()
         return self.head(f, torch.ones(s, t, dtype=torch.bool, device=x.device))
 
 
@@ -54,7 +55,10 @@ def main():
     print(a.task, a.arm, "fold", a.fold + 1, "train", len(T), "validation", len(V), names, flush=True)
     d = argparse.Namespace(surv=surv, y=y, classes=names, time=np.array([float(r["time"]) if surv else 0 for r in rows], np.float32)); tr, va = folds(y[T], units[T], 0)[a.fold]; tr, va = T[tr], T[va]
 
+    a.keep = a.keep or (2000 if a.full else 270); look = 256 if a.full else 64      # look: tiles of each held-out slide for the score after every round
+
     def load(r):                                                  # kept as JPEG, so thousands of slides with all their tiles fit in memory
+        if a.full: t = Tiles(Path("full") / r["dataset"] / f"{safe(r['slide_id'])}.jpgs");  return t
         f = Path(a.data) / where.get(r["dataset"] + r["slide_id"], f"data/{r['split']}/{r['dataset']}/{safe(r['slide_id'])}.parquet")
         return [q["bytes"] for q in pq.ParquetFile(f).read(columns=["image"]).to_pydict()["image"][:a.keep]]      # already in random order
     stage(f"reading the tiles of {len(rows)} slides"); pool, ahead = ThreadPoolExecutor(max(4, min(12, (os.cpu_count() or 8) // 2))), ThreadPoolExecutor(2)
@@ -98,7 +102,7 @@ def main():
 
     if a.bench:                                                   # real steps at full size, then real scoring, and the hours they add up to
         m.train(); list(epoch(5)); t = time.time(); list(epoch(a.bench)); one = (time.time() - t) / a.bench
-        t = time.time(); some = va[:10]; predict(m, some, 64); score = (time.time() - t) / len(some) * len(va); peak = torch.cuda.max_memory_allocated() / 2**30 if DEV == "cuda" else 0
+        t = time.time(); some = va[:10]; predict(m, some, look); score = (time.time() - t) / len(some) * len(va); peak = torch.cuda.max_memory_allocated() / 2**30 if DEV == "cuda" else 0
         print(f"bench: {one * 1000:.0f} ms/step, {steps} steps and {one * steps + score:.0f} s/epoch, peak {peak:.1f} GiB, at most {(one * steps + score) * epochs / 3600:.2f} hours", flush=True); return
 
     run = Run(a.out); best, state, wait, e0 = -1., None, 0, 0
@@ -111,7 +115,7 @@ def main():
         if a.stop_ep and e >= a.stop_ep: return
         m.train(); t0 = time.time(); total = 0.; norms.clear()
         for it, l in enumerate(epoch(steps)): total += l; run.progress(e, it + 1, steps)
-        held = predict(m, va, 64); s = main_score(scores(held, d, va)); seen = main_score(scores(predict(m, known, 64), d, known)); s = 0. if np.isnan(s) else s      # a fold without one of the answers
+        held = predict(m, va, look); s = main_score(scores(held, d, va)); seen = main_score(scores(predict(m, known, look), d, known)); s = 0. if np.isnan(s) else s      # a fold without one of the answers
         if s > best: best, wait, state = s, 0, mine()
         else: wait += 1
         run.log(ep=e, loss=round(total / steps, 4), sec=round(time.time() - t0, 1), score=round(s, 4), best=round(best, 4), train_score=round(seen, 4), gap=round(seen - s, 4), held_loss=round(plain(held, va), 4), lr=[g["lr"] for g in opt.param_groups], grad=round(float(np.mean(norms)), 4), grad_most=round(max(norms), 4), clipped=round(float(np.mean(np.array(norms) > 1)), 3))

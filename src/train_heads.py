@@ -10,6 +10,7 @@ tasks/<task>.csv has: dataset, slide_id, patient_id, split (train, validation, t
 import argparse, csv, json, time, zlib
 from pathlib import Path
 import numpy as np, torch, torch.nn as nn, torch.nn.functional as F
+from safetensors import safe_open
 from safetensors.torch import load_file
 from sklearn.metrics import roc_auc_score, balanced_accuracy_score, confusion_matrix
 from fair import chances, finite, folds, site, unit, warnings, within
@@ -56,7 +57,7 @@ def c_index(risk, time, event):
 
 
 class Data:
-    def __init__(self, task, splits, feats, classes=None, center=False):
+    def __init__(self, task, splits, feats, classes=None, center=False, first=0):
         rows = [r for r in csv.DictReader(open(f"tasks/{task}.csv", encoding="utf-8")) if r["split"] in splits]
         self.rows, missing = [], []
         for r in rows:
@@ -69,7 +70,7 @@ class Data:
             self.time = np.array([float(r["time"]) for r in self.rows], np.float32); self.y = np.array([int(r["event"]) for r in self.rows]); self.classes = ["risk"]
         else:
             self.classes = classes or sorted({r["label"] for r in self.rows}); self.y = np.array([self.classes.index(r["label"]) for r in self.rows]); self.time = np.zeros(len(self.y), np.float32)
-        self.x = [load_file(r["path"])["features"] for r in self.rows]
+        self.x = [safe_open(r["path"], "pt").get_slice("features")[:first] if first else load_file(r["path"])["features"] for r in self.rows]      # tiles are in random order, so the first ones are a fair sample
         self.group = np.array([r["patient_id"] for r in self.rows]); self.ds = np.array([r["dataset"] for r in self.rows])
         who = [(r["dataset"], r["slide_id"], r["patient_id"]) for r in self.rows]; self.site, self.unit = np.array([site(*w) for w in who]), np.array([unit(*w) for w in who])
         size = sum(x.numel() * 2 for x in self.x)
@@ -110,7 +111,7 @@ def train_one(d, tr, va, pool, seed, a):
     torch.manual_seed(seed); rng = np.random.default_rng(seed)
     m = Head(pool, len(d.classes), d.x[0].shape[1]).to(DEV)
     opt = torch.optim.AdamW(m.parameters(), lr=1e-4 if d.surv else 3e-4, weight_decay=1e-2)
-    k = max(8, int(np.median([len(d.x[i]) for i in tr])) // 2)
+    k = max(8, int(np.median([len(d.x[i]) for i in tr])) // 2); k = min(k, a.most) if a.most else k      # new ones at every step, so all of them are used
     w = chances(d.y[tr], d.site[tr])
     best, state, wait, curve = -1, None, 0, []
     for epoch in range(a.epochs):
@@ -129,7 +130,7 @@ def train_one(d, tr, va, pool, seed, a):
 
 
 def fit(a):
-    d = Data(a.task, {"train"}, a.features, center=a.center); v = Data(a.task, {"validation"}, a.features, d.classes, a.center)
+    d = Data(a.task, {"train"}, a.features, center=a.center, first=a.first); v = Data(a.task, {"validation"}, a.features, d.classes, a.center, a.first)
     if set(d.unit) & set(v.unit): raise SystemExit("A patient or a TCGA hospital is in both training and validation. Fix the split first.")
     name = a.task
     if a.patients:                                                # for the curve: how much does each extra patient help?
@@ -210,5 +211,5 @@ def test(a):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(); p.add_argument("do", choices=["fit", "lock", "test"]); p.add_argument("--task", required=True); p.add_argument("--features", default="features/h-optimus-0"); p.add_argument("--out", required=True, help="the run folder")
     p.add_argument("--pools", nargs="+", default=list(POOLS), choices=POOLS); p.add_argument("--epochs", type=int, default=100); p.add_argument("--batch", type=int, default=32); p.add_argument("--center", action="store_true", help="subtract each hospital's average")
-    p.add_argument("--patients", type=int, help="fit only: train on about this many patients"); p.add_argument("--draw", type=int, default=0, help="with --patients: another random choice of them")
+    p.add_argument("--first", type=int, default=0, help="use only this many tiles of each slide, a random choice"); p.add_argument("--most", type=int, default=0, help="at most this many tiles of each slide in one step, new ones every time"); p.add_argument("--patients", type=int, help="fit only: train on about this many patients"); p.add_argument("--draw", type=int, default=0, help="with --patients: another random choice of them")
     a = p.parse_args(); dict(fit=fit, lock=lock, test=test)[a.do](a)

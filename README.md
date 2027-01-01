@@ -27,6 +27,15 @@ This repo holds code only. Tiles, labels, weights, results and keys never go int
 
 The lymph node slides need 90 GB of free space at that point, the prostate patches 45 GB, and the other three 25 to 30 GB each. With less, those runs are left out and the page says so. A `heads` run waits for its `read` run. A tuned or scratch run is one of five folds. `bash slurm.sh compare` averages the folds and puts every finished arm in one table, on the same validation patients.
 
+## More tiles of each slide
+
+The runs above learn from 270 tiles of each slide. The `full-read`, `full-heads` and `full-tuned` runs ask whether up to 12,000 help, on kidney grade first. They compare 270, 2,000 and all of them on the same patients. `all` leaves them out. The slides are cut on rented computers (`vm_start.sh`, `src/vm.py`) and the tiles fetched once:
+
+```bash
+. ./env.sh && "$PY" src/full.py get full-kidney-grade --repo NAME/REPO
+bash slurm.sh go 8 all full-read full-heads full-tuned
+```
+
 ## Against overfitting
 
 - **Whole hospitals are kept apart for TCGA**, between training and validation (`src/tcga_hospitals.csv`) and between the five folds. Every TCGA project is one cancer type, and hospitals stain and scan differently, so a model could otherwise learn the hospital. Everywhere else, patients are kept apart.
