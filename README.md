@@ -33,14 +33,14 @@ On the login machine:
 cd ~ && { [ -d pathology-cluster ] || git clone -q https://github.com/Vision-and-Interpretability-Lab/pathology-cluster.git; } && cd pathology-cluster && git pull -q && bash slurm.sh go 8 all
 ```
 
-It checks for 110 GB of free space, asks for one Hugging Face key, prints one link and does the rest in the background: install, download, a test on one graphics card, and then all runs on 8. The runs start only if the test passes. You can close the window. Run the same line again at any time: it never cancels or resubmits a job, and skips what is done.
+It checks for 110 GB of free space, asks for one Hugging Face key the first time, prints one link and does the rest in the background: install, download, a test on one graphics card, and then all runs on 8. The runs start only if the test passes. You can close the window. Run the same line again at any time: it never cancels or resubmits a job, and skips what is done.
 
 **Before you start,** make one fine-grained key at https://huggingface.co/settings/tokens, in the account that holds the tiles. It is used for everything. It needs:
 
 - write access to your own account and to the `Vail-Holos` organization
 - "Read access to public gated repos", with the terms of H-optimus-0 and Virchow accepted
 
-The key is never written to a file here, so `go`, `start`, `page` and `upload` ask for it each time. It stays in memory on the login machine, and Slurm passes it to the training jobs, which means Slurm keeps a copy with each job. Others on this cluster account could still read it from a running process. Delete it on Hugging Face when the runs are over. A login saved on the machine is never used or changed.
+`go` saves the key in `.pathology_token` in this folder once it has passed the check, so you paste it only once. Slurm passes it to the training jobs and keeps a copy with each job. Anyone who can use this cluster account can read the file. Delete it on Hugging Face when the runs are over. A login saved on the machine is never used or changed.
 
 | Private repo, made by itself | What goes there |
 | --- | --- |
@@ -58,16 +58,16 @@ Slurm's history is kept in `cluster_status.jsonl`. If the page's time is more th
 ## Step by step instead
 
 ```bash
-bash slurm.sh setup                 # install and download, asks for the key
-bash slurm.sh setup more            # pictures for the outline and small runs, asks for the key
+bash slurm.sh setup                 # install and download. Asks for the key if `go` hasn't saved it
+bash slurm.sh setup more            # pictures for the outline and small runs
 bash slurm.sh gpu
 bash slurm.sh test                  # real steps at full size. Prints the memory and the hours for each group
 bash slurm.sh log                   # wait for TEST PASSED
-bash slurm.sh start 8 all           # asks for the key. A smaller number works too and usually starts sooner
+bash slurm.sh start 8 all           # a smaller number works too and usually starts sooner
 bash slurm.sh watch
 ```
 
-Results upload by themselves with the key given to `start`. With no key, nothing is uploaded. `bash slurm.sh upload` sends everything so far. Another repo: `HF_REPO=name/repo`.
+Results upload by themselves when there is a key. Without one, nothing is uploaded. `bash slurm.sh upload` sends everything so far. Another repo: `HF_REPO=name/repo`.
 
 ## Good to know
 
@@ -80,5 +80,5 @@ Results upload by themselves with the key given to `start`. With no key, nothing
 Before every push, this must print nothing:
 
 ```bash
-git grep -nE 'hf_[A-Za-z0-9]{20,}' $(git rev-list --all) -- ; git ls-files | grep -E 'hf_token|HANDOFF'
+git grep -nE 'hf_[A-Za-z0-9]{20,}' $(git rev-list --all) -- ; git ls-files | grep -E '_token|HANDOFF'
 ```

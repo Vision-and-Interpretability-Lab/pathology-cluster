@@ -3,7 +3,7 @@
     python hf_upload.py all     everything that is new or changed, then compares the repo with this folder
     python hf_upload.py backup  on the login machine: like due, but only while the last upload failed
     python hf_upload.py due     only runs that finished, or passed a 10th step, since their last upload
-The key is HF_TOKEN, which slurm.sh asks for and Slurm passes to the jobs. Without it nothing is uploaded: a login saved on the
+The key is HF_TOKEN, set by slurm.sh and passed to the jobs by Slurm. Without it nothing is uploaded: a login saved on the
 machine is never used. Repo: Vail-Holos/pathology-runs, private, or HF_REPO=name/repo. Tiles, tile numbers and task tables are never uploaded.
 In uploaded text the folder and user names of this machine are replaced.
 """

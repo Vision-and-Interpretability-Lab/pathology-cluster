@@ -1,5 +1,5 @@
 #!/bin/bash
-# Called by `bash slurm.sh go GPUS NAME...`. Asks for the Hugging Face key, shows the link of the status page, and does the rest in the background:
+# Called by `bash slurm.sh go GPUS NAME...`. Asks for the Hugging Face key the first time, shows the link of the status page, and does the rest in the background:
 # setup, GPU check, test, start. Safe to run again at any time: it never cancels or resubmits a job, and skips what is done.
 cd "$(dirname "$0")"; mkdir -p runs
 export NAME PART TIME
@@ -63,12 +63,15 @@ if [ "$GO_STEP" = work ]; then
 fi
 python3 -c 1 2>/dev/null || { echo "No python3 on this machine."; exit 1; }
 if [ ! -f bundle/checked.json ] && [ "$(df -Pk . | awk 'NR==2 {print $4}')" -lt 110000000 ]; then df -h .; echo "STOPPED: less than 110 GB free here."; exit 1; fi
-# One key for the page, the downloads and the uploads. Never written to a file: it stays in memory, and Slurm hands it to the training jobs.
+# One key for the page, the downloads and the uploads. Saved in this folder once it has passed the check, and asked for again only if it stops working.
+K="$(cat .pathology_token 2>/dev/null)"
 while :; do
-  read -rsp "Hugging Face key (hidden, not saved): " HF_TOKEN || { echo; exit 1; }; echo; export HF_TOKEN
+  [ -n "$K" ] || { read -rsp "Hugging Face key (hidden, saved in this folder): " K || { echo; exit 1; }; echo; }
+  export HF_TOKEN="$K"; K=
   LINK="$(python3 page.py check 2> runs/check.txt)" && break; cat runs/check.txt
 done
-rm -f .hf_token .hf_page_token   # older versions saved the key in these
+(umask 077; printf %s "$HF_TOKEN" > .pathology_token.part) && mv .pathology_token.part .pathology_token
+rm -f .hf_token .hf_page_token   # names older versions used
 rm -f runs/check.txt
 echo "=== $(date) go $N $*" >> runs/go.log
 GO_STEP=work nohup setsid bash go.sh "$N" "$@" >> runs/go.log 2>&1 < /dev/null &

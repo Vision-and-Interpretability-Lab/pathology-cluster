@@ -26,6 +26,7 @@ cd "$(dirname "$0")"
 TIME="${TIME:-12:00:00}"; PART="${PART:-gpu}"; NAME="${NAME:-pathology}"
 [[ "$NAME" == pathology* ]] || { echo "NAME must start with pathology: other names may belong to other work."; exit 1; }
 mkdir -p runs
+[ ! -f .pathology_token ] || export HF_TOKEN="$(cat .pathology_token)"   # saved by go. Slurm passes HF_TOKEN on to the training jobs
 submit() {  # job name, GPUs, time, log, what slurm_job.sh should do, more sbatch options
   local n=$1 g=$2 t=$3 log=$4 do=$5 c m x; shift 5
   c=$((g * 16)); m=$((g * 64))   # never more than the partition's biggest machine has (memory: 90% of it)
@@ -38,7 +39,7 @@ ready() {
   . ./env.sh
   [ -f bundle/checked.json ] && [ -f tasks/kidney_grade.csv ] || { echo "Downloads are incomplete. Run: bash slurm.sh setup"; exit 1; }
 }
-ask_key() {  # never written to a file. The training jobs get it from Slurm, which passes HF_TOKEN on
+ask_key() {  # only if go hasn't saved one
   [ -n "$HF_TOKEN" ] || [ ! -t 0 ] || { read -rsp "Hugging Face key (hidden, not saved): " HF_TOKEN; echo; export HF_TOKEN; }
   [ -n "$HF_TOKEN" ] || { echo "No key given."; return 1; }
 }

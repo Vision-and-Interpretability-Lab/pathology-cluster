@@ -4,7 +4,7 @@ before setup has installed anything. Started by `bash slurm.sh go` and `bash slu
     python3 page.py check     can the key read the tiles and models, and write to the results repo and the page's repo? Makes the two repos
     python3 page.py once      one update
     python3 page.py loop      an update every 3 minutes until the work has ended
-The key is HF_TOKEN, which slurm.sh asks for. The page's repo is <account>/pathology-runs and must be private. Other people's user and job names are never
+The key is HF_TOKEN, set by slurm.sh. The page's repo is <account>/pathology-runs and must be private. Other people's user and job names are never
 read into the page. Tiles, tables of patients and trained weights are never uploaded here.
 """
 import base64, contextlib, datetime as dt, getpass, glob, io, json, os, re, subprocess, sys, time, urllib.error, urllib.request
