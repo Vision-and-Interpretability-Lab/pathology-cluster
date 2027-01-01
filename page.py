@@ -4,6 +4,7 @@ before setup has installed anything. Started by `bash slurm.sh go` and `bash slu
     python3 page.py check     can the key read the tiles and models, and write to the results repo and the page's repo? Makes the two repos
     python3 page.py once      one update
     python3 page.py loop      an update every 3 minutes until the work has ended
+    python3 page.py wait      the same facts in the terminal, every 2 minutes until the training job runs
 The key is HF_TOKEN, set by slurm.sh. The page's repo is <account>/pathology-runs and must be private. Other people's user and job names are never
 read into the page. Tiles, tables of patients and trained weights are never uploaded here.
 """
@@ -133,7 +134,7 @@ def cluster(now):
             continue
         s, total, used = x[1].lower(), cs.gpus(x[2]), cs.gpus(x[3])
         kind = "up" if re.match(r"(idle|mixed|allocated|planned|completing)[-+]?$", s) else "maintenance" if re.match(r"(maint|reserved|resv)", s) or s.endswith("$") else "down"
-        M.append(dict(name=x[0], state=s, kind=kind, gpus=total, used=used, free=total - used if kind == "up" else 0))
+        M.append(dict(name=x[0], state=s, kind=kind, gpus=total, used=used))
     for l in jobs or []:
         x = l.split("|", 11)
         if len(x) != 12:
@@ -141,6 +142,9 @@ def cluster(now):
         j = dict(state=x[1], each=cs.gpus(x[2]), gpus=cs.gpus(x[2]) * int(x[3] or 1), left=cs.hours(x[4]), start=x[5], node=x[6], why=x[7].strip("()"), prio=int(x[8]) if x[8].isdigit() else 0, limit=cs.hours(x[9]),
                  ours=x[10] == me and x[11] == NAME, test=x[10] == me and x[11] in (NAME + "-test", NAME + "-gpu"))
         (run if j["state"] == "RUNNING" else wait).append(j)
+    for m in M:   # some clusters leave GresUsed at 0: count what the running jobs hold as well
+        m["used"] = max(m["used"], min(m["gpus"], sum(j["gpus"] for j in run if j["node"] == m["name"])))
+        m["free"] = m["gpus"] - m["used"] if m["kind"] == "up" else 0
     wait.sort(key=lambda j: -j["prio"])
     first = next((j for j in wait if (j["ours"] or j["test"]) and j["why"] != "Dependency"), None)
     going = [j for j in run if j["ours"] or j["test"]]
@@ -207,11 +211,15 @@ def small_files():
     return out
 
 
+def clock():
+    real = cs.real_time()
+    return dt.datetime.fromtimestamp(time.time(), dt.timezone.utc) if real is None else dt.datetime.strptime(real[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=dt.timezone.utc)
+
+
 def update(first=False):
     """One update of the page. True while there is something to follow."""
     repo, seen = load(RUNS + "/page_repo.json")["repo"], load(RUNS + "/page_state.json", {})
-    real = cs.real_time()
-    now = dt.datetime.fromtimestamp(time.time(), dt.timezone.utc) if real is None else dt.datetime.strptime(real[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=dt.timezone.utc)
+    now = clock()
     lines, queued, answered = cluster(now)
     st = load(RUNS + "/stage.json", {})
     page = ["# Pathology training, live", "", "**Updated %s India time.** It refreshes about every %d minutes. If this time is more than 15 minutes old, the updater has stopped: run `bash slurm.sh page` in the project folder on the login machine." % (now.astimezone(IST).strftime("%d %b %Y, %I:%M %p"), EVERY // 60), ""]
@@ -263,6 +271,35 @@ def loop():
         time.sleep(EVERY)
 
 
+def plain(lines):
+    """The page's text for a terminal: no marks, tables in columns."""
+    out, rows = [], []
+    for l in lines + [""]:
+        l = re.sub(r"[*`]|^#+ ", "", l)
+        if l.startswith("|"):
+            rows += [] if l.startswith("|---") else [[x.strip() for x in l.strip("|").split("|")]]
+            continue
+        w = [max(len(r[i]) for r in rows) for i in range(len(rows[0]))] if rows else []
+        out += ["  " + "  ".join(x.ljust(n) for x, n in zip(r, w)).rstrip() for r in rows] + [l]
+        rows = []
+    return out[:-1]
+
+
+def wait():
+    """For the terminal: every 2 minutes, until the training job runs."""
+    mine = lambda *a: cs.ask("squeue", "-h", "-u", getpass.getuser(), "-n", NAME, "-o", "%i", *a)
+    while True:
+        now, st = clock(), load(RUNS + "/stage.json", {})
+        head = ["Pathology training, " + now.astimezone(IST).strftime("%d %b, %I:%M %p") + " India time. Refreshes every 2 minutes until the training starts.",
+                "Ctrl+C or closing this window stops only this view. Page: %s/%s" % (HUB, load(RUNS + "/page_repo.json", {}).get("repo", "")), "", "Step: " + st.get("text", "unknown"), ""]
+        print(("\033[H\033[2J" if sys.stdout.isatty() else "") + "\n".join(head + plain(cluster(now)[0])), flush=True)
+        if mine("-t", "RUNNING"):
+            return print("THE TRAINING IS RUNNING. Live view: bash slurm.sh watch", flush=True)
+        if st and not st.get("busy") and mine() == []:   # nothing queued and nothing being prepared
+            sys.exit(("\n" + tail(RUNS + "/go.log", 15) + "\n\nSTOPPED, see above." if st.get("stopped") else "\nNothing is waiting to start."))
+        time.sleep(120)
+
+
 if __name__ == "__main__":
     os.makedirs(RUNS, exist_ok=True)
     mode = sys.argv[1] if len(sys.argv) > 1 else "once"
@@ -277,4 +314,7 @@ if __name__ == "__main__":
             pass
         loop()
     else:
-        {"check": check, "once": update}[mode]()
+        try:
+            {"check": check, "once": update, "wait": wait}[mode]()
+        except KeyboardInterrupt:
+            sys.exit("\nThis view is closed, the work goes on. Open it again: bash slurm.sh wait")

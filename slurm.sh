@@ -2,6 +2,7 @@
 # Everything goes through this script. Run it on the login node; it asks Slurm for the GPUs. You never call sbatch or srun yourself.
 #   bash slurm.sh go GPUs NAME...     EVERYTHING quietly in the background: install, test, start, and a live page on Hugging Face.
 #                                     Safe to repeat: never cancels or resubmits a job. E.g.: bash slurm.sh go 8 all
+#   bash slurm.sh wait                what is running and waiting, every 2 minutes, then the dashboard once training starts (go does this by itself)
 #   bash slurm.sh page                keep the live page up to date (go does this by itself)
 #   bash slurm.sh setup               download and install (login machine, needs internet, safe to repeat)
 #   bash slurm.sh setup more          the pictures for the outline, cell, tumour map and HER2 runs
@@ -59,6 +60,7 @@ case "${1:-}" in
          for p in $(pgrep -u "$(id -u)" -f 'page\.py loop'); do [ "$(readlink "/proc/$p/cwd")" != "$PWD" ] || { kill "$p"; sleep 1; }; done   # this folder's old updater may hold an old key
          export NAME PART; nohup setsid python3 page.py loop >> runs/page.log 2>&1 < /dev/null &
          [ "${2:-}" = quiet ] || echo "The page is being kept up to date. Log: runs/page.log" ;;
+  wait)  export NAME PART; python3 page.py wait || exit 1; sleep 3; exec python3 dash.py ;;
   setup) exec bash setup.sh "${@:2}" ;;
   gpu)   exec env -u HF_TOKEN srun -p "$PART" $SLURM_ARGS -J $NAME-gpu --gres=gpu:1 --cpus-per-task=2 --mem=8G --time=00:05:00 python3 gpu_test.py ;;
   test)
@@ -96,5 +98,5 @@ case "${1:-}" in
     [ "${2:-}" = auto ] || exec "$PY" hf_upload.py all
     uploads; echo "Uploading in the background until the training jobs end. Log: runs/hf.log" ;;
   pack)   F="results_$(date +%Y%m%d_%H%M).tar.gz"; tar -czf "$F" --exclude='*.pt' --exclude='*.npy' --exclude='*.part' --exclude=lock --exclude=.hf runs && ls -lh "$F" ;;
-  *) sed -n '2,24p' "$0" ;;
+  *) sed -n '2,25p' "$0" ;;
 esac

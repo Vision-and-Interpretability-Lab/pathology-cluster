@@ -33,7 +33,7 @@ On the login machine:
 cd ~ && { [ -d pathology-cluster ] || git clone -q https://github.com/Vision-and-Interpretability-Lab/pathology-cluster.git; } && cd pathology-cluster && git pull -q && bash slurm.sh go 8 all
 ```
 
-It checks for 110 GB of free space, asks for one Hugging Face key the first time, prints one link and does the rest in the background: install, download, a test on one graphics card, and then all runs on 8. The runs start only if the test passes. You can close the window. Run the same line again at any time: it never cancels or resubmits a job, and skips what is done.
+It checks for 110 GB of free space, asks for one Hugging Face key the first time, prints one link and does the rest in the background: install, download, a test on one graphics card, and then all runs on 8. The runs start only if the test passes. The terminal then shows what is running and waiting, every 2 minutes, and turns into the dashboard when the training starts. You can close the window at any time; `bash slurm.sh wait` brings that view back. Run the same line again at any time: it never cancels or resubmits a job, and skips what is done.
 
 **Before you start,** make one fine-grained key at https://huggingface.co/settings/tokens, in the account that holds the tiles. It is used for everything. It needs:
 

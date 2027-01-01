@@ -74,6 +74,8 @@ done
 rm -f .hf_token .hf_page_token   # names older versions used
 rm -f runs/check.txt
 echo "=== $(date) go $N $*" >> runs/go.log
+( flock -n 9 && stage busy "starting" ) 9> runs/go.lock   # not if an earlier go is still at work
 GO_STEP=work nohup setsid bash go.sh "$N" "$@" >> runs/go.log 2>&1 < /dev/null &
 bash slurm.sh page quiet
 echo "Follow it here, you can close this window: $LINK"
+[ ! -t 1 ] || { sleep 5; exec bash slurm.sh wait; }
