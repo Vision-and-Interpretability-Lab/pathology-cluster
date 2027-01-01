@@ -127,7 +127,7 @@ def heartbeat():
 
 def uploader(mode="due"):
     """hf_upload.py in its own process, so a slow or failed upload never touches the training. "due" runs for as long as the queue does."""
-    while os.path.exists(f"{RUNS}/.hf/config.json"):
+    while os.environ.get("HF_TOKEN") and os.path.exists(f"{RUNS}/.hf/config.json"):
         with open(f"{RUNS}/hf.log", "a") as f:
             subprocess.run([sys.executable, f"{ROOT}/hf_upload.py", mode], stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
         if mode != "due":
@@ -184,7 +184,7 @@ def on_hf(n):
         repo = json.load(open(f"{RUNS}/.hf/config.json"))["repo"]
     except (OSError, ValueError, KeyError):
         repo = HF_RUNS
-    key = os.environ.get("HF_TOKEN")   # from .hf_token: the results repo is private
+    key = os.environ.get("HF_TOKEN")   # the results repo is private
     try:
         q = urllib.request.Request(f"https://huggingface.co/api/models/{repo}/tree/main/{n}", headers={"Authorization": f"Bearer {key}"} if key else {})
         with urllib.request.urlopen(q, timeout=15) as r:

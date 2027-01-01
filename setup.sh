@@ -11,6 +11,7 @@ cd "$(dirname "$0")"
 PYF=cpython-3.11.18+20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz
 PYSHA=5f30d27b1b62ad31d6a229d8da25a8d331fecde5ee64f8aef0ed53be0dadd0a3
 export PYTHONNOUSERSITE=1 PIP_CONFIG_FILE=/dev/null
+HF_READ_TOKEN="${HF_READ_TOKEN:-${HF_TOKEN:-}}"   # `go` has asked for the key already
 if [ "${1:-}" = more ]; then
   . ./env.sh
   if ! "$PY" src/get_data.py --more --check; then

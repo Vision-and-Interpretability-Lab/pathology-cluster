@@ -16,7 +16,7 @@
 #   bash slurm.sh log [NAME]          follow the newest log, or one run's log
 #   bash slurm.sh stop                stop; start again to continue from the last saved epoch
 #   bash slurm.sh compare             the scores of every finished arm on the same validation patients
-#   bash slurm.sh upload              put scores, logs and trained weights on Hugging Face; from then on jobs upload by themselves
+#   bash slurm.sh upload              put everything so far on Hugging Face. Jobs started with a key do this by themselves
 #   bash slurm.sh pack                scores and logs in one small file
 # Extra Slurm options, e.g. an account:  SLURM_ARGS="-A myaccount" bash slurm.sh start 4 tuned
 # A second job next to the first:        NAME=pathology2 bash slurm.sh start 2 scratch   (NAME=pathology2 also for status and stop)
@@ -31,15 +31,19 @@ submit() {  # job name, GPUs, time, log, what slurm_job.sh should do, more sbatc
   c=$((g * 16)); m=$((g * 64))   # never more than the partition's biggest machine has (memory: 90% of it)
   x="$(sinfo -h -N -p "$PART" -o %c 2>/dev/null | sort -n | tail -1)"; [[ "$x" =~ ^[0-9]+$ ]] && [ "$x" -lt "$c" ] && c=$x
   x="$(sinfo -h -N -p "$PART" -o %m 2>/dev/null | sort -n | tail -1)"; [[ "$x" =~ ^[0-9]+$ ]] && [ $((x * 9 / 10240)) -lt "$m" ] && m=$((x * 9 / 10240))
-  env -u HF_TOKEN sbatch -p "$PART" $SLURM_ARGS -J "$n" --nodes=1 --ntasks=1 --gres=gpu:"$g" --cpus-per-task="$c" --mem="${m}G" \
+  sbatch -p "$PART" $SLURM_ARGS -J "$n" --nodes=1 --ntasks=1 --gres=gpu:"$g" --cpus-per-task="$c" --mem="${m}G" \
     --time="$t" --output="$PWD/runs/$log" --chdir="$PWD" --export=ALL,DO="$do" "$@" "${SCRIPT:-slurm_job.sh}"
 }
 ready() {
   . ./env.sh
   [ -f bundle/checked.json ] && [ -f tasks/kidney_grade.csv ] || { echo "Downloads are incomplete. Run: bash slurm.sh setup"; exit 1; }
 }
-hf_setup() {  # once. Uploads only ever use this folder's own key, never a login saved on the machine
-  [ -f .hf_token ] || { echo "No key in this folder yet. Save it first (README, Trained weights)."; return 1; }
+ask_key() {  # never written to a file. The training jobs get it from Slurm, which passes HF_TOKEN on
+  [ -n "$HF_TOKEN" ] || [ ! -t 0 ] || { read -rsp "Hugging Face key (hidden, not saved): " HF_TOKEN; echo; export HF_TOKEN; }
+  [ -n "$HF_TOKEN" ] || { echo "No key given."; return 1; }
+}
+hf_setup() {  # uploads never use a login saved on the machine
+  ask_key || return 1
   . ./env.sh
   [ -f runs/.hf/config.json ] && [ -z "$HF_REPO" ] || "$PY" hf_upload.py setup
 }
@@ -50,12 +54,14 @@ uploads() {  # the jobs upload by themselves; this steps in from the login node 
 case "${1:-}" in
   go)    export NAME PART TIME; exec bash go.sh "${@:2}" ;;
   page)  [ -f runs/page_repo.json ] || { echo "No page yet. Start with: bash slurm.sh go 8 all"; exit 1; }
+         ask_key || exit 1
+         for p in $(pgrep -u "$(id -u)" -f 'page\.py loop'); do [ "$(readlink "/proc/$p/cwd")" != "$PWD" ] || { kill "$p"; sleep 1; }; done   # this folder's old updater may hold an old key
          export NAME PART; nohup setsid python3 page.py loop >> runs/page.log 2>&1 < /dev/null &
          [ "${2:-}" = quiet ] || echo "The page is being kept up to date. Log: runs/page.log" ;;
   setup) exec bash setup.sh "${@:2}" ;;
-  gpu)   exec srun -p "$PART" $SLURM_ARGS -J $NAME-gpu --gres=gpu:1 --cpus-per-task=2 --mem=8G --time=00:05:00 python3 gpu_test.py ;;
+  gpu)   exec env -u HF_TOKEN srun -p "$PART" $SLURM_ARGS -J $NAME-gpu --gres=gpu:1 --cpus-per-task=2 --mem=8G --time=00:05:00 python3 gpu_test.py ;;
   test)
-    ready; : > runs/test.log
+    ready; unset HF_TOKEN; : > runs/test.log
     submit $NAME-test 1 01:00:00 test.log bench || exit 1
     echo "Follow it: bash slurm.sh log    (Ctrl+C stops only the display)" ;;
   start)
@@ -67,14 +73,14 @@ case "${1:-}" in
       { cat runs/added.txt 2>/dev/null; tr + '\n' <<< "$PLAN"; } | sort -u > runs/added.part && mv runs/added.part runs/added.txt
       echo "Already queued or running, so nothing new was submitted. The next job to start takes these runs along."; exit 0
     fi
-    [ -f runs/.hf/config.json ] || { [ -f .hf_token ] && hf_setup; } || echo "Training WITHOUT uploads to Hugging Face. To turn them on: bash slurm.sh upload"
+    hf_setup || echo "Training WITHOUT uploads to Hugging Face. To send the results yourself: bash slurm.sh upload"
     PLAN="$("$PY" run.py --plan "${@:3}")" || exit 1; rm -f runs/added.txt
     K=$(awk -F+ '{print NF}' <<< "$PLAN")   # one run per GPU
     [ "$N" -le "$K" ] || { echo "Taking $K GPU(s), not $N: one run uses one GPU."; N=$K; }
     for i in $(seq "$JOBS"); do   # singleton: one at a time, each continues where the last one was cut off
       submit $NAME "$N" "$TIME" "slurm-%j.log" "$PLAN" --dependency=singleton || exit 1
     done
-    [ ! -f runs/.hf/config.json ] || uploads
+    [ -z "$HF_TOKEN" ] || [ ! -f runs/.hf/config.json ] || uploads
     echo; echo "$JOBS jobs queued; they run one after another past the time limit. Watch: bash slurm.sh watch" ;;
   watch)  export NAME; exec python3 dash.py ;;
   compare) . ./env.sh; exec "$PY" compare.py ;;

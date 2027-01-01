@@ -1,9 +1,9 @@
 """Uploads runs/ to Hugging Face: scores, logs and trained weights. Called by slurm.sh and run.py.
-    python hf_upload.py setup   once: creates the repo with this folder's key and remembers its name
+    python hf_upload.py setup   once: creates the repo and remembers its name
     python hf_upload.py all     everything that is new or changed, then compares the repo with this folder
     python hf_upload.py backup  on the login machine: like due, but only while the last upload failed
     python hf_upload.py due     only runs that finished, or passed a 10th step, since their last upload
-The key is .hf_token in this folder (env.sh loads it). Without it nothing is uploaded: a login saved on the
+The key is HF_TOKEN, which slurm.sh asks for and Slurm passes to the jobs. Without it nothing is uploaded: a login saved on the
 machine is never used. Repo: Vail-Holos/pathology-runs, private, or HF_REPO=name/repo. Tiles, tile numbers and task tables are never uploaded.
 In uploaded text the folder and user names of this machine are replaced.
 """
@@ -85,8 +85,8 @@ def upload(api, repo, files, now, msg):
 def main(mode):
     from huggingface_hub import HfApi
     key = os.environ.get("HF_TOKEN")
-    if not key or not os.path.exists(f"{ROOT}/.hf_token"):
-        sys.exit("No .hf_token in this folder, so nothing is uploaded. README says how to save the key.")
+    if not key:
+        sys.exit("No key, so nothing is uploaded. Run: bash slurm.sh upload")
     os.makedirs(HF, exist_ok=True)
     api = HfApi(token=key)
     if mode == "setup":

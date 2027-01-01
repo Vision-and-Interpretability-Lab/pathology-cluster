@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """The live status page on Hugging Face: our job, the wait, the cluster and every run. Needs no packages (any python3 from 3.6), so it works
 before setup has installed anything. Started by `bash slurm.sh go` and `bash slurm.sh page`, on the login machine.
-    python3 page.py check         is the page's key good, and may it write to the page's repo?
-    python3 page.py check-read    can the read key in HF_READ_TOKEN open the tiles and the models?
+    python3 page.py check     can the key read the tiles and models, and write to the results repo and the page's repo? Makes the two repos
     python3 page.py once      one update
     python3 page.py loop      an update every 3 minutes until the work has ended
-The key is .hf_page_token in this folder. The repo is <account>/pathology-runs and must be private. Other people's user and job names are never
+The key is HF_TOKEN, which slurm.sh asks for. The page's repo is <account>/pathology-runs and must be private. Other people's user and job names are never
 read into the page. Tiles, tables of patients and trained weights are never uploaded here.
 """
 import base64, contextlib, datetime as dt, getpass, glob, io, json, os, re, subprocess, sys, time, urllib.error, urllib.request
 import cluster_status as cs
+from hf_upload import REPO as RESULTS
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 RUNS, HUB = ROOT + "/runs", os.environ.get("HF_ENDPOINT", "https://huggingface.co")
@@ -35,12 +35,11 @@ def save(p, x):
 
 
 def key():
-    with open(ROOT + "/.hf_page_token") as f:
-        return f.read().strip()
+    return os.environ.get("HF_TOKEN", "").strip()
 
 
-def call(path, data=None, kind="application/json", k=None):
-    q = urllib.request.Request(HUB + path, data=data, headers={"Authorization": "Bearer " + (k or key()), "Content-Type": kind})
+def call(path, data=None, kind="application/json"):
+    q = urllib.request.Request(HUB + path, data=data, headers={"Authorization": "Bearer " + key(), "Content-Type": kind})
     with urllib.request.urlopen(q, timeout=60) as r:
         return r.read()
 
@@ -55,39 +54,45 @@ def commit(repo, files, message):
     call("/api/models/%s/commit/main" % repo, "\n".join(json.dumps(r) for r in rows).encode(), "application/x-ndjson")
 
 
-def who(k=None):
+def who():
     try:
-        return json.loads(call("/api/whoami-v2", k=k).decode())["name"]
+        return json.loads(call("/api/whoami-v2").decode())["name"]
     except urllib.error.HTTPError as e:
         sys.exit("Hugging Face doesn't accept this key (%d)." % e.code)
     except (OSError, ValueError, KeyError) as e:
         sys.exit("Can't reach Hugging Face from here: %s" % type(e).__name__)
 
 
-def check_read():   # better to know now than after the install
-    k = os.environ.get("HF_READ_TOKEN") or sys.exit("No key given.")
-    me = who(k)
+def check_read(me):   # better to know now than after the install
     for what, p in tuple(("the private set " + s, "/api/datasets/%s/%s" % (me, s)) for s in ("pathology-slide-tiles", "pathology-outlines", "pathology-cells", "pathology-her2")) + (  ("H-optimus-0. Accept its terms and allow gated repos", "/bioptimus/H-optimus-0/resolve/main/config.json"),
                     ("Virchow. Accept its terms and allow gated repos", "/paige-ai/Virchow/resolve/main/config.json")):
         try:
-            call(p, k=k)
+            call(p)
         except urllib.error.HTTPError:
             sys.exit("This key can't read %s." % what)
 
 
-def check():
-    name = who()
-    repo = os.environ.get("PAGE_REPO") or name + "/pathology-runs"
-    fix = "Make a private model repo called %s at https://huggingface.co/new, and let the key write to it." % repo.split("/")[1]
+def open_repo(repo, name, public_ok=False):
+    """Makes the private repo if it isn't there. Returns what to do if the key can't write to it."""
+    fix = "Make a private model repo %s at https://huggingface.co/new, and let the key write to it." % repo
     try:
-        if not json.loads(call("/api/models/" + repo).decode()).get("private"):
-            sys.exit("%s is public. The status page must be private: change that in its settings, then try again." % repo)
+        if not json.loads(call("/api/models/" + repo).decode()).get("private") and not public_ok:
+            sys.exit("%s is public. It must be private: change that in its settings, then try again." % repo)
     except urllib.error.HTTPError:
         try:
             o, n = repo.split("/")
             call("/api/repos/create", json.dumps(dict(type="model", name=n, private=True, **({} if o == name else {"organization": o}))).encode())
         except urllib.error.HTTPError:
-            sys.exit("The page's repo is missing. " + fix)
+            sys.exit("This key can't open or make %s. %s" % (repo, fix))
+    return fix
+
+
+def check():
+    name = who()
+    check_read(name)
+    open_repo(os.environ.get("HF_REPO") or RESULTS, name, os.environ.get("ALLOW_PUBLIC") == "1")
+    repo = os.environ.get("PAGE_REPO") or name + "/pathology-runs"
+    fix = open_repo(repo, name)
     save(RUNS + "/page_repo.json", dict(repo=repo))
     try:
         update(True)
@@ -272,4 +277,4 @@ if __name__ == "__main__":
             pass
         loop()
     else:
-        {"check": check, "check-read": check_read, "once": update}[mode]()
+        {"check": check, "once": update}[mode]()

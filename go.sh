@@ -1,5 +1,5 @@
 #!/bin/bash
-# Called by `bash slurm.sh go GPUS NAME...`. Asks for the two keys, shows the link of the status page, and does the rest in the background:
+# Called by `bash slurm.sh go GPUS NAME...`. Asks for the Hugging Face key, shows the link of the status page, and does the rest in the background:
 # setup, GPU check, test, start. Safe to run again at any time: it never cancels or resubmits a job, and skips what is done.
 cd "$(dirname "$0")"; mkdir -p runs
 export NAME PART TIME
@@ -43,7 +43,6 @@ if [ "$GO_STEP" = work ]; then
   # the rest comes after the first runs are in the queue, so they never wait for it
   stage busy "the first runs are in Slurm's hands. Downloading and preparing the pictures for the outline, cell, tumour map and HER2 runs, about 20 GB"
   bash setup.sh more > runs/more.txt 2>&1 9>&-; RC=$?; cat runs/more.txt
-  unset HF_READ_TOKEN
   bash slurm.sh start "$N" "$@" > runs/start.txt 2>&1 9>&-; S=$?; cat runs/start.txt
   LEFT=
   if [ $RC != 0 ]; then echo; tail -20 runs/more.txt; LEFT="the pictures (runs/more.txt)"; fi
@@ -64,23 +63,14 @@ if [ "$GO_STEP" = work ]; then
 fi
 python3 -c 1 2>/dev/null || { echo "No python3 on this machine."; exit 1; }
 if [ ! -f bundle/checked.json ] && [ "$(df -Pk . | awk 'NR==2 {print $4}')" -lt 110000000 ]; then df -h .; echo "STOPPED: less than 110 GB free here."; exit 1; fi
-# Key 1 can only write to the status page's repo. It stays in this folder, because the page is updated for as long as the runs last.
-LINK=
-[ ! -f .hf_page_token ] || LINK="$(python3 page.py check 2> runs/check.txt)" || cat runs/check.txt
-while [ -z "$LINK" ]; do
-  read -rsp "Key that can write to pathology-runs (hidden, kept in this folder): " K || { echo; exit 1; }; echo
-  (umask 077; printf %s "$K" > .hf_page_token); unset K
-  LINK="$(python3 page.py check 2> runs/check.txt)" || { cat runs/check.txt; rm -f .hf_page_token; LINK=; }
+# One key for the page, the downloads and the uploads. Never written to a file: it stays in memory, and Slurm hands it to the training jobs.
+while :; do
+  read -rsp "Hugging Face key (hidden, not saved): " HF_TOKEN || { echo; exit 1; }; echo; export HF_TOKEN
+  LINK="$(python3 page.py check 2> runs/check.txt)" && break; cat runs/check.txt
 done
-# Key 2 can only read the tiles and the gated models. It is used for the download and never written to disk.
-whole() { [ -f tasks/kidney_grade.csv ] && . ./env.sh && "$PY" src/get_data.py --more --check; }
-while ! (whole) 2>/dev/null; do
-  read -rsp "Read-only key for the tiles and models (hidden, not saved): " HF_READ_TOKEN || { echo; exit 1; }; echo; export HF_READ_TOKEN
-  python3 page.py check-read 2> runs/check.txt && break; cat runs/check.txt
-done
+rm -f .hf_token .hf_page_token   # older versions saved the key in these
 rm -f runs/check.txt
 echo "=== $(date) go $N $*" >> runs/go.log
 GO_STEP=work nohup setsid bash go.sh "$N" "$@" >> runs/go.log 2>&1 < /dev/null &
-unset HF_READ_TOKEN
 bash slurm.sh page quiet
 echo "Follow it here, you can close this window: $LINK"

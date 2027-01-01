@@ -33,14 +33,19 @@ On the login machine:
 cd ~ && { [ -d pathology-cluster ] || git clone -q https://github.com/Vision-and-Interpretability-Lab/pathology-cluster.git; } && cd pathology-cluster && git pull -q && bash slurm.sh go 8 all
 ```
 
-It checks for 110 GB of free space, asks for two Hugging Face keys, prints one link and does the rest in the background: install, download, a test on one graphics card, and then all runs on 8. The runs start only if the test passes. You can close the window. Run the same line again at any time: it never cancels or resubmits a job, and skips what is done.
+It checks for 110 GB of free space, asks for one Hugging Face key, prints one link and does the rest in the background: install, download, a test on one graphics card, and then all runs on 8. The runs start only if the test passes. You can close the window. Run the same line again at any time: it never cancels or resubmits a job, and skips what is done.
 
-**Before you start,** make a private model repo called `pathology-runs` at https://huggingface.co/new, in the account that holds the tiles. Then make two fine-grained keys at https://huggingface.co/settings/tokens:
+**Before you start,** make one fine-grained key at https://huggingface.co/settings/tokens, in the account that holds the tiles. It is used for everything. It needs:
 
-| Key | May do | Kept? |
-| --- | --- | --- |
-| Status page | Write to `pathology-runs`, nothing else | In this folder. Anyone who can use this cluster account can read it. Delete it on Hugging Face when the runs are over |
-| Download | Read `pathology-slide-tiles`, `pathology-outlines`, `pathology-cells`, `pathology-her2` and public gated repos, nothing else | Never written to disk, but others on the same cluster account could read it while the download runs. Delete it when the download is done |
+- write access to your own account and to the `Vail-Holos` organization
+- "Read access to public gated repos", with the terms of H-optimus-0 and Virchow accepted
+
+The key is never written to a file here, so `go`, `start`, `page` and `upload` ask for it each time. It stays in memory on the login machine, and Slurm passes it to the training jobs, which means Slurm keeps a copy with each job. Others on this cluster account could still read it from a running process. Delete it on Hugging Face when the runs are over. A login saved on the machine is never used or changed.
+
+| Private repo, made by itself | What goes there |
+| --- | --- |
+| `Vail-Holos/pathology-runs` | Scores, logs and trained weights, uploaded while the runs go |
+| `<your account>/pathology-runs` | The status page, scores and logs |
 
 **The page** is updated about every 3 minutes, from the first minute, so also while the job waits:
 
@@ -48,28 +53,21 @@ It checks for 110 GB of free space, asks for two Hugging Face keys, prints one l
 - machines up, in maintenance and down, GPUs busy and free, and the whole queue without names
 - each run's progress and validation scores, and what the test printed
 
-Slurm's history is kept in `cluster_status.jsonl`. Trained weights stay on the cluster. If the page's time is more than 15 minutes old, run `bash slurm.sh page`.
+Slurm's history is kept in `cluster_status.jsonl`. If the page's time is more than 15 minutes old, run `bash slurm.sh page`.
 
 ## Step by step instead
 
 ```bash
-bash slurm.sh setup                 # install and download, asks for the download key
-bash slurm.sh setup more            # pictures for the outline and small runs, asks for the same key
+bash slurm.sh setup                 # install and download, asks for the key
+bash slurm.sh setup more            # pictures for the outline and small runs, asks for the key
 bash slurm.sh gpu
 bash slurm.sh test                  # real steps at full size. Prints the memory and the hours for each group
 bash slurm.sh log                   # wait for TEST PASSED
-bash slurm.sh start 8 all           # a smaller number works too and usually starts sooner
+bash slurm.sh start 8 all           # asks for the key. A smaller number works too and usually starts sooner
 bash slurm.sh watch
 ```
 
-**Trained weights** can go to `Vail-Holos/pathology-runs`, which is created as private. Save a key that can write to that repo, then turn it on:
-
-```bash
-umask 077; read -rsp "Hugging Face key: " K; printf %s "$K" > .hf_token; unset K; echo saved
-bash slurm.sh upload
-```
-
-Without this file no weights are uploaded. A login saved on the machine is never used.
+Results upload by themselves with the key given to `start`. With no key, nothing is uploaded. `bash slurm.sh upload` sends everything so far. Another repo: `HF_REPO=name/repo`.
 
 ## Good to know
 
