@@ -64,11 +64,17 @@ def keys(url):
 
 
 def download(r, d, pieces):
-    """aria2c, each file in several pieces at once. It tries again by itself and checks that the length is right."""
+    """aria2c, each file in several pieces at once. An archive that drops or refuses connections makes it stop, so it is started again and goes on where it was.
+    Only tries that brought nothing new count, and only eight of those in a row end it."""
     many = r["url"].startswith("s3://"); todo = keys(r["url"]) if many else [r["url"]]; names = [f"{i}.dcm" for i in range(len(todo))] if many else [e.Image_ok(os.path.basename(urllib.parse.urlparse(r["url"]).path)) or "slide"]
-    p = subprocess.run(["aria2c", "-i", "-", "-d", str(d), "-j", "8", "-x", str(pieces), "-s", str(pieces), "-k", "8M", "--file-allocation=none", "--max-tries=8", "--retry-wait=10", "--timeout=60", "--console-log-level=error", "--summary-interval=0", "--download-result=hide", "--auto-file-renaming=false", "--allow-overwrite=true"],
-                       input="".join(f"{u}\n  out={n}\n" for u, n in zip(todo, names)), text=True, capture_output=True, timeout=3600)
-    if p.returncode: raise IOError(f"aria2c {p.returncode}: {(p.stdout + p.stderr)[-200:]}")
+    size = lambda: sum(f.stat().st_blocks * 512 for f in d.rglob("*") if f.is_file()); idle, have = 0, 0; t0 = time.time()
+    while True:
+        p = subprocess.run(["aria2c", "-i", "-", "-d", str(d), "-j", "8", "-x", str(pieces), "-s", str(pieces), "-k", "8M", "--continue=true", "--auto-save-interval=5", "--file-allocation=none", "--max-tries=8", "--retry-wait=10", "--timeout=60", "--console-log-level=error", "--summary-interval=0", "--download-result=hide", "--auto-file-renaming=false", "--allow-overwrite=true"],
+                           input="".join(f"{u}\n  out={n}\n" for u, n in zip(todo, names)), text=True, capture_output=True, timeout=7200)
+        if not p.returncode: break
+        now = size(); idle = 0 if now > have + 1e7 else idle + 1; have = max(have, now); why = f"aria2c {p.returncode}: {' '.join((p.stdout + p.stderr).split())[-160:]}"
+        if idle >= 8 or time.time() - t0 > 7200: raise IOError(why)
+        print(f"{r['dataset']}/{r['slide_id']}: dropped at {now / 1e9:.1f} GB, going on. {why}", flush=True); time.sleep(min(120, 10 * 2 ** idle))
     if not many: return d / names[0]
     import openslide
     for n in names:                                               # any level opens the whole slide
@@ -91,7 +97,7 @@ def cut(path, r, d, most):
 
 
 def main():
-    p = argparse.ArgumentParser(); p.add_argument("--set", required=True); p.add_argument("--store", required=True); p.add_argument("--down", type=int, default=4, help="slides arriving at once"); p.add_argument("--pieces", type=int, default=4); p.add_argument("--workers", type=int, default=os.cpu_count())
+    p = argparse.ArgumentParser(); p.add_argument("--set", required=True); p.add_argument("--store", required=True); p.add_argument("--down", type=int, default=4, help="slides arriving at once"); p.add_argument("--slow", type=int, default=2, help="of those, at most this many from an archive's own server, so that the fast Amazon ones don't wait for it"); p.add_argument("--pieces", type=int, default=4); p.add_argument("--workers", type=int, default=os.cpu_count())
     p.add_argument("--most", type=int, default=12000); p.add_argument("--bundle", type=float, default=4e9); p.add_argument("--work", default="work"); p.add_argument("--room", type=float, default=30e9); p.add_argument("--limit", type=int); a = p.parse_args()
     S = Bucket(a.store) if a.store.startswith("gs://") else Folder(a.store); me = f"{socket.gethostname()}-{os.getpid()}"; work = Path(a.work); shutil.rmtree(work, ignore_errors=True); work.mkdir(parents=True)
     R = {f"{r['dataset']}/{e.Image_ok(r['slide_id'])}": r for r in side_by_side(list(csv.DictReader(io.StringIO(S.read(f"lists/{a.set}.csv").decode()))))}; R = dict(list(R.items())[:a.limit])
@@ -103,7 +109,7 @@ def main():
         return set().union(*seen.values()) if seen else set()
 
     def next_one():
-        """A slide that nobody has taken. None when all are delivered or being done by someone."""
+        """A slide that nobody has taken. None when all are delivered or being done by someone, "" when only slides from a busy archive are left."""
         with lock:
             if not todo or time.time() - todo_at[0] > 300:
                 old, done = S.names(f"claims/{a.set}/"), delivered(); todo[:] = []; todo_at[0] = time.time()
@@ -112,11 +118,12 @@ def main():
                     t = old.get(claim(k))
                     if t and time.time() - t > STALE: S.drop(claim(k)); t = None
                     if not t: todo.append(k)
-            while todo:
-                k = todo.pop(0)
-                if S.claim(claim(k)): return k
-        return None
-    todo, todo_at = [], [0.]
+            for k in list(todo):
+                if slow(k) and busy[0] >= a.slow: continue
+                todo.remove(k)
+                if S.claim(claim(k)): busy[0] += slow(k); return k
+            return "" if todo else None
+    todo, todo_at, busy, slow = [], [0.], [0], lambda k: not R[k]["url"].startswith("s3://")
 
     def failed(k, why): stat["failed"][k] = [stat["failed"].get(k, [0])[0] + 1, why]; print(k, why, flush=True); S.drop(claim(k))
 
@@ -125,9 +132,12 @@ def main():
             while shutil.disk_usage(work).free < a.room: time.sleep(10)
             k = next_one()
             if k is None: return
+            if not k: time.sleep(5); continue
             d = Path(tempfile.mkdtemp(dir=work))
             try: path = download(R[k], d, a.pieces); size = sum(f.stat().st_size for f in d.rglob("*") if f.is_file())
             except Exception as x: shutil.rmtree(d, ignore_errors=True); failed(k, f"{type(x).__name__}: {x}"[:300]); time.sleep(5); continue
+            finally:
+                with lock: busy[0] -= slow(k)
             stat["got"] += 1; stat["got_gb"] += size / 1e9; ready.put((k, path, d))      # waits here when the processors are behind
 
     def pack():
