@@ -5,6 +5,7 @@
 #   bash slurm.sh page                keep the live page up to date (go does this by itself)
 #   bash slurm.sh setup               download and install (login machine, needs internet, safe to repeat)
 #   bash slurm.sh setup more          the pictures for the outline, cell, tumour map and HER2 runs
+#   bash slurm.sh setup slides SET    dividing-cells, prostate-crowd, lymph-node or breast-type: public sets, takes hours
 #   bash slurm.sh gpu                 can a job use a GPU? (seconds)
 #   bash slurm.sh test                job: real training steps on one GPU, prints memory and hours
 #   bash slurm.sh list                every run: its name, whether it is finished, what it is
@@ -88,5 +89,5 @@ case "${1:-}" in
     [ "${2:-}" = auto ] || exec "$PY" hf_upload.py all
     uploads; echo "Uploading in the background until the training jobs end. Log: runs/hf.log" ;;
   pack)   F="results_$(date +%Y%m%d_%H%M).tar.gz"; tar -czf "$F" --exclude='*.pt' --exclude='*.npy' --exclude='*.part' --exclude=lock --exclude=.hf runs && ls -lh "$F" ;;
-  *) sed -n '2,23p' "$0" ;;
+  *) sed -n '2,24p' "$0" ;;
 esac

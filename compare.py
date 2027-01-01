@@ -24,7 +24,7 @@ for e in EXP:                                                    # outlines: mea
     f = f"{ROOT}/runs/{e['name']}/result.json"
     if e["group"] not in ("outline", "small") or not os.path.exists(f"{ROOT}/runs/{e['name']}/DONE"): continue
     r = read(f)
-    if "dice" in r: x, more, kind = r["mean_dice"], " ".join(f"{k} {v:.2f}" for k, v in r["dice"].items() if v is not None), "Dice"
+    if "dice" in r: x, more, kind = r["mean_dice"], " ".join(f"{k} {v:.2f}" for k, v in r["dice"].items() if v is not None) + (f" | finds {r['finds']['found']:.2f}, right alarms {r['finds']['right_alarms']:.2f}, F1 {r['finds']['f1']:.2f}" if "finds" in r else ""), "Dice"
     elif "scores" in r: q = r["scores"][r["pick"]]; x, more, kind = q["auc"], " ".join(f"{k} {v[0]}" for k, v in q["by_organ"].items()), "AUC"
     else: x, more, kind = r["balanced_accuracy"], " ".join(f"{k} {v:.2f}" for k, v in r["auc_each"].items()), "balanced acc."
     rows.append([r["set"], e["name"], kind, "", round(x, 3), more])

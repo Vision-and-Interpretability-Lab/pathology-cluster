@@ -13,14 +13,17 @@ This repo holds code only. Tiles, labels, weights, results and keys never go int
 | Group | Runs | Question |
 | --- | --- | --- |
 | `read` | 5 | None: reads each tile once and saves the numbers for the small heads |
-| `heads` | 17 | Kidney, lung and glioma jobs with small heads, three base models on kidney grade, and 30, 100 and 300 patients |
+| `heads` | 19 | Kidney, lung, glioma, breast type and lymph node jobs with small heads, three base models on kidney grade, and 30, 100 and 300 patients |
 | `tuned` | 5 | Does tuning H-optimus-0 on SORCE kidney slides beat the unchanged model? |
 | `scratch` | 5 | How much does a ready-made model help at all? An ordinary network from a random start |
 | `tuned-tcga`, `scratch-tcga` | 5 each | The same two questions with TCGA patients added |
-| `outline` | 18 | Breast tissue and cells, prostate glands, tumour and growth patterns, and nuclei, each with H-optimus-0 unchanged, tuned, and an ordinary network |
-| `small` | 7 | Tumour map for kidney, lung and glioma, type of a dividing cell, and a draft HER2 score |
+| `outline` | 21 | Dividing cells, breast tissue and cells, prostate glands, tumour and growth patterns, and nuclei, each with H-optimus-0 unchanged, tuned, and an ordinary network |
+| `small` | 11 | Tumour map for kidney, lung and glioma, another for lymph nodes, type of a dividing cell, prostate growth pattern of a patch, and a draft HER2 score |
+| `slides` | 2 | None: reads the CAMELYON16 lymph node and TCGA breast slides |
 
-`all` starts all 67. The first 42 start as soon as the test passes. The `outline` and `small` runs join the queue by themselves once their pictures are downloaded and prepared. A `heads` run waits for its `read` run. A tuned or scratch run is one of five folds, so each gets its own graphics card. `bash slurm.sh compare` averages the folds and puts every finished arm in one table, on the same validation patients.
+`all` starts all 78. The first 42 start as soon as the test passes. The `outline` and `small` runs join the queue by themselves once their pictures are downloaded and prepared. The dividing cell, prostate patch, lymph node and breast type runs come last: about 1.6 TB of public slides is cut into tiles on the login machine first, a few slides at a time and at low priority, and that takes hours.
+
+The lymph node slides need 90 GB of free space at that point, the prostate patches 45 GB, and the other two 25 GB each. With less, those runs are left out and the page says so. A `heads` run waits for its `read` run. A tuned or scratch run is one of five folds, so each gets its own graphics card. `bash slurm.sh compare` averages the folds and puts every finished arm in one table, on the same validation patients.
 
 ## One command
 

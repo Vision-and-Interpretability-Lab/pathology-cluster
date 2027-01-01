@@ -75,15 +75,32 @@ def main():
         loss = (F.cross_entropy(o, t, w, ignore_index=255) if ok.any() else o.sum() * 0) + d; opt.zero_grad(); loss.backward(); opt.step(); return float(loss.detach())
 
     @torch.inference_mode()
+    def answer(q):                                               # overlapping windows over the whole picture, averaged
+        m.eval(); H, W = q.shape[1:]; at = [(h, v) for h in sorted({*range(0, max(1, H - S), S * 3 // 4), max(0, H - S)}) for v in sorted({*range(0, max(1, W - S), S * 3 // 4), max(0, W - S)})]; o = torch.zeros(len(names), H, W, device=DEV)
+        for i in range(0, len(at), 32):
+            with amp(): z = m(torch.stack([q[:, h:h + S, v:v + S] for h, v in at[i:i + 32]]).to(DEV).float() / 255)
+            for (h, v), r in zip(at[i:i + 32], z.float().softmax(1)): o[:, h:h + S, v:v + S] += r
+        return o
+
     def judge(items):
-        m.eval(); table = np.zeros((len(names),) * 2, np.int64)
-        for q, t in items:
-            H, W = t.shape; at = [(h, v) for h in sorted({*range(0, max(1, H - S), S * 3 // 4), max(0, H - S)}) for v in sorted({*range(0, max(1, W - S), S * 3 // 4), max(0, W - S)})]; o = torch.zeros(len(names), H, W, device=DEV)
-            for i in range(0, len(at), 32):
-                with amp(): z = m(torch.stack([q[:, h:h + S, v:v + S] for h, v in at[i:i + 32]]).to(DEV).float() / 255)
-                for (h, v), r in zip(at[i:i + 32], z.float().softmax(1)): o[:, h:h + S, v:v + S] += r
-            t, g = t.numpy(), o.argmax(0).cpu().numpy(); ok = t != 255; table += np.bincount(t[ok].astype(int) * len(names) + g[ok], minlength=len(names) ** 2).reshape(len(names), -1)
+        table = np.zeros((len(names),) * 2, np.int64)
+        for q, t in items: t, g = t.numpy(), answer(q).argmax(0).cpu().numpy(); ok = t != 255; table += np.bincount(t[ok].astype(int) * len(names) + g[ok], minlength=len(names) ** 2).reshape(len(names), -1)
         return table
+
+    @torch.inference_mode()
+    def found(items, near=30):
+        """For dividing cells: how many are found, and how many alarms are right? A find counts within 30 pixels of a marked cell."""
+        from scipy import ndimage
+        hit = alarms = real = 0
+
+        def spots(z, least):
+            l, n = ndimage.label(z); return [c for c, k in zip(ndimage.center_of_mass(z, l, range(1, n + 1)), np.bincount(l.ravel())[1:]) if k >= least] if n else []
+        for q, t in items:
+            t = t.numpy(); a, b = spots(answer(q).argmax(0).cpu().numpy() == 1, 200), spots(t == 1, 1); alarms += len(a); real += len(b); left = list(b)
+            for c in a:
+                k = min(range(len(left)), key=lambda i: np.hypot(c[0] - left[i][0], c[1] - left[i][1]), default=None)
+                if k is not None and np.hypot(c[0] - left[k][0], c[1] - left[k][1]) <= near: hit += 1; left.pop(k)
+        return dict(f1=2 * hit / max(1, alarms + real), found=hit / max(1, real), right_alarms=hit / max(1, alarms), marked=real)
     main_score = lambda d: float(np.mean([q for q in d if q is not None]))
 
     if a.bench:
@@ -107,7 +124,7 @@ def main():
         run.save(dict(model=mine(), opt=opt.state_dict(), ep=e, best=best, state=state, wait=wait, rng=rng.bit_generator.state, torch=torch.get_rng_state(), cuda=torch.cuda.get_rng_state() if DEV == "cuda" else None))
         print("epoch", e + 1, "loss %.3f" % (total / a.steps), "dice %.3f" % s, "best %.3f" % best, flush=True)
     stage("scoring the validation pictures"); m.load_state_dict(state, strict=False); run.save(state, "best.pt"); table = judge(x["validation"]); d = dice(table)
-    (run.d / "result.json").write_text(json.dumps(dict(set=a.set, arm=a.arm, answers=names, mean_dice=main_score(d), dice=dict(zip(names, d)), truth_by_answer=table.tolist()), indent=1)); print(a.set, a.arm, {k: q and round(q, 3) for k, q in zip(names, d)}, flush=True); run.done()
+    (run.d / "result.json").write_text(json.dumps(dict(set=a.set, arm=a.arm, answers=names, mean_dice=main_score(d), dice=dict(zip(names, d)), **({"finds": found(x["validation"])} if "dividing cell" in names else {}), truth_by_answer=table.tolist()), indent=1)); print(a.set, a.arm, {k: q and round(q, 3) for k, q in zip(names, d)}, flush=True); run.done()
 
 
 if __name__ == "__main__": main()

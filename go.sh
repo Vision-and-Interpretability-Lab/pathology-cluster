@@ -45,9 +45,20 @@ if [ "$GO_STEP" = work ]; then
   bash setup.sh more > runs/more.txt 2>&1 9>&-; RC=$?; cat runs/more.txt
   unset HF_READ_TOKEN
   bash slurm.sh start "$N" "$@" > runs/start.txt 2>&1 9>&-; S=$?; cat runs/start.txt
-  if [ $RC != 0 ]; then echo; tail -20 runs/more.txt; stage stopped "the runs are in Slurm's hands, but some picture sets are not ready. The last lines are below. Running the same command again tries them again."; exit 1; fi
+  LEFT=
+  if [ $RC != 0 ]; then echo; tail -20 runs/more.txt; LEFT="the pictures (runs/more.txt)"; fi
+  [ $S = 0 ] || grep -q "Nothing to run" runs/start.txt || stop "starting the outline, cell, tumour map and HER2 runs"
+  . ./env.sh
+  NEED=" $("$PY" run.py --sets "$@") "
+  for SET in dividing-cells prostate-crowd lymph-node breast-type; do
+    [[ "$NEED" == *" $SET "* ]] || continue  # one set not working out must not hold up the other
+    stage busy "the other runs are in Slurm's hands. Cutting the public slides for $SET into tiles, which takes hours. Its runs join the queue after that"
+    bash setup.sh slides $SET > runs/slides-$SET.txt 2>&1 9>&- || { echo; tail -8 runs/slides-$SET.txt; LEFT="$LEFT $SET (runs/slides-$SET.txt)"; continue; }
+    bash slurm.sh start "$N" "$@" > runs/start.txt 2>&1 9>&-; S=$?; cat runs/start.txt
+    [ $S = 0 ] || grep -q "Nothing to run" runs/start.txt || stop "starting the $SET runs"
+  done
+  if [ -n "$LEFT" ]; then stage stopped "the runs are in Slurm's hands, but these are not ready yet: $LEFT. The last lines are below. Running the same command again tries them again."; exit 1; fi
   if grep -q "Nothing to run" runs/start.txt; then stage done "all of these runs are finished"; exit 0; fi
-  [ $S = 0 ] || stop "starting the outline, cell, tumour map and HER2 runs"
   stage done "the test has passed and all runs are in Slurm's hands"
   exit 0
 fi

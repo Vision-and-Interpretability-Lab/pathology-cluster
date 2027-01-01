@@ -4,6 +4,7 @@ The runs, their names and what they are: experiments.json. A killed or timed-out
 repeated. A run with "needs" waits for those runs, and is given up if one of them is. Only training and validation: no outside test, ever.
     python run.py NAME+NAME...          these runs or groups
     python run.py --plan [NAME ...]     only say what would run
+    python run.py --sets NAME ...       the picture sets these runs still need
 """
 import fcntl, json, os, subprocess, sys, threading, time, urllib.error, urllib.request
 
@@ -204,7 +205,7 @@ def plan(names):
     go, unchecked = [], False
     for n in chosen(names):
         if unprepared(n):
-            note(f"  LATER  {n:<36} its pictures are not here yet: bash slurm.sh setup more")
+            note(f"  LATER  {n:<36} its pictures are not here yet, see setup more and setup slides")
             continue
         started, hf = os.path.exists(f"{RUNS}/{n}/log.jsonl"), []
         if not done(n) and not started:
@@ -228,6 +229,8 @@ def plan(names):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--sets"]:   # for go.sh: which picture sets do these runs still need?
+        sys.exit(print(" ".join(sorted({s for n in chosen(sys.argv[2:]) if not done(n) for s in unprepared(n)}))))
     if sys.argv[1:2] == ["--plan"]:
         plan(sys.argv[2:])
         sys.exit()

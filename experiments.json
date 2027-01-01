@@ -915,5 +915,168 @@
   "sets": [
    "her2-overview"
   ]
+ },
+ {
+  "name": "read-hoptimus-lymph",
+  "group": "slides",
+  "about": "H-optimus-0 reads every tile of the CAMELYON16 lymph node slides",
+  "script": "embed.py",
+  "flags": "--model h-optimus-0 --weights bundle/models/h-optimus-0 --datasets camelyon16 --workers 3",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "sets": [
+   "lymph-node"
+  ]
+ },
+ {
+  "name": "read-hoptimus-breast",
+  "group": "slides",
+  "about": "H-optimus-0 reads the TCGA breast slides",
+  "script": "embed.py",
+  "flags": "--model h-optimus-0 --weights bundle/models/h-optimus-0 --datasets tcga_brca",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "sets": [
+   "breast-type"
+  ]
+ },
+ {
+  "name": "lymph-node-map",
+  "group": "small",
+  "about": "Small head on H-optimus-0: where is breast cancer in a lymph node?",
+  "script": "tiles.py",
+  "flags": "--set lymph-node",
+  "needs": [
+   "read-hoptimus-lymph"
+  ],
+  "datasets": [],
+  "models": [],
+  "sets": [
+   "lymph-node"
+  ]
+ },
+ {
+  "name": "heads-lymph-node",
+  "group": "heads",
+  "about": "Small heads on H-optimus-0: does a lymph node hold cancer?",
+  "script": "train_heads.py",
+  "flags": "--task lymph_node --features features/h-optimus-0 --pools attention max",
+  "needs": [
+   "read-hoptimus-lymph"
+  ],
+  "datasets": [],
+  "models": [],
+  "sets": [
+   "lymph-node"
+  ]
+ },
+ {
+  "name": "heads-breast-type",
+  "group": "heads",
+  "about": "Small heads on H-optimus-0: ductal or lobular breast cancer",
+  "script": "train_heads.py",
+  "flags": "--task breast_type --features features/h-optimus-0",
+  "needs": [
+   "read-hoptimus-breast"
+  ],
+  "datasets": [],
+  "models": [],
+  "sets": [
+   "breast-type"
+  ]
+ },
+ {
+  "name": "outline-dividing-cells-frozen",
+  "group": "outline",
+  "about": "Finds dividing cells in seven tumour types. H-optimus-0 unchanged, a decoder draws",
+  "script": "outline.py",
+  "flags": "--set dividing-cells --arm frozen --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "sets": [
+   "dividing-cells"
+  ]
+ },
+ {
+  "name": "outline-dividing-cells-tuned",
+  "group": "outline",
+  "about": "Finds dividing cells in seven tumour types. H-optimus-0 tuned, a decoder draws",
+  "script": "outline.py",
+  "flags": "--set dividing-cells --arm tuned --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "sets": [
+   "dividing-cells"
+  ]
+ },
+ {
+  "name": "outline-dividing-cells-scratch",
+  "group": "outline",
+  "about": "Finds dividing cells in seven tumour types. ordinary network from a random start",
+  "script": "outline.py",
+  "flags": "--set dividing-cells --arm scratch",
+  "needs": [],
+  "datasets": [],
+  "models": [],
+  "sets": [
+   "dividing-cells"
+  ]
+ },
+ {
+  "name": "prostate-crowd-hoptimus",
+  "group": "small",
+  "about": "Small head on H-optimus-0: prostate growth pattern of a patch, second hospital",
+  "script": "crops.py",
+  "flags": "--set prostate-crowd --model h-optimus-0 --weights bundle/models/h-optimus-0",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "h-optimus-0"
+  ],
+  "sets": [
+   "prostate-crowd"
+  ]
+ },
+ {
+  "name": "prostate-crowd-midnight",
+  "group": "small",
+  "about": "Small head on Midnight-12k: prostate growth pattern of a patch, second hospital",
+  "script": "crops.py",
+  "flags": "--set prostate-crowd --model midnight --weights bundle/models/midnight",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "midnight"
+  ],
+  "sets": [
+   "prostate-crowd"
+  ]
+ },
+ {
+  "name": "prostate-crowd-virchow",
+  "group": "small",
+  "about": "Small head on Virchow: prostate growth pattern of a patch, second hospital",
+  "script": "crops.py",
+  "flags": "--set prostate-crowd --model virchow --weights bundle/models/virchow",
+  "needs": [],
+  "datasets": [],
+  "models": [
+   "virchow"
+  ],
+  "sets": [
+   "prostate-crowd"
+  ]
  }
 ]

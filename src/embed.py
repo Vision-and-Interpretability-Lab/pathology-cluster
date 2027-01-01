@@ -9,7 +9,7 @@ import torch, pyarrow.parquet as pq
 from PIL import Image
 from safetensors.torch import save_file
 from torch.utils.data import DataLoader, Dataset
-from torchvision.transforms import v2
+import numpy as np
 from keep import Run, lines, stage
 
 HOPT, IMAGENET, HALF = ((0.707223, 0.578729, 0.703617), (0.211883, 0.230117, 0.177517)), ((0.485, 0.456, 0.406), (0.229, 0.224, 0.225)), ((.5,) * 3, (.5,) * 3)
@@ -34,11 +34,11 @@ def load(name, weights, dev):
 
 class Slides(Dataset):
     """One item is one slide, so opening files happens beside the graphics card, not in front of it."""
-    def __init__(self, files, look): self.files, self.tf = files, v2.Compose([v2.ToImage(), v2.ToDtype(torch.float32, scale=True), v2.Normalize(*look)])
+    def __init__(self, files): self.files = files
     def __len__(self): return len(self.files)
     def __getitem__(self, i):
         t = pq.ParquetFile(self.files[i]).read(columns=["image", "x", "y"]).to_pydict()
-        return str(self.files[i]), torch.stack([self.tf(Image.open(io.BytesIO(b["bytes"])).convert("RGB")) for b in t["image"]]).half(), torch.tensor(list(zip(t["x"], t["y"])))
+        return str(self.files[i]), torch.from_numpy(np.stack([np.asarray(Image.open(io.BytesIO(b["bytes"])).convert("RGB")) for b in t["image"]])), torch.tensor(list(zip(t["x"], t["y"])))
 
 
 def main():
@@ -54,10 +54,10 @@ def main():
     if not files: raise SystemExit("No tile files for these datasets. Run: bash slurm.sh setup")
     run, ready = Run(a.run), len(files) - len(todo); stage("loading the model")
     net = load(a.model, a.weights, dev)
-    n, t0 = 0, time.time()
+    n, t0 = 0, time.time(); mean, std = (torch.tensor(q, device=dev).view(1, 3, 1, 1) for q in MODELS[a.model][1])
     with torch.inference_mode(), torch.autocast(dev, torch.float16, enabled=dev == "cuda"):
-        for k, (name, x, xy) in enumerate(DataLoader(Slides(todo, MODELS[a.model][1]), batch_size=None, num_workers=a.workers, pin_memory=dev == "cuda"), 1):
-            f = torch.cat([net(b.to(dev, non_blocking=True)).float().cpu() for b in x.split(a.batch)])
+        for k, (name, x, xy) in enumerate(DataLoader(Slides(todo), batch_size=None, num_workers=a.workers, pin_memory=dev == "cuda"), 1):
+            f = torch.cat([net((b.to(dev, non_blocking=True).permute(0, 3, 1, 2).float() / 255 - mean) / std).float().cpu() for b in x.split(a.batch)])
             if not torch.isfinite(f).all(): raise SystemExit(f"Invalid numbers for {name}. Stopping.")
             name = Path(name); dest = out / name.parent.name / f"{name.stem}.safetensors"; dest.parent.mkdir(parents=True, exist_ok=True)
             save_file({"features": f.half(), "coords": xy}, str(dest) + ".part", metadata={"model": a.model}); os.replace(str(dest) + ".part", dest)
