@@ -4,7 +4,7 @@
     python src/get_data.py --more                                                   the outline, cell and HER2 pictures
 The key comes from HF_READ_TOKEN, for this one command. It is never saved and the machine's own Hugging Face login is never used.
 """
-import argparse, fnmatch, hashlib, json, os, sys
+import argparse, fnmatch, hashlib, json, os, sys, time
 from pathlib import Path
 
 p = argparse.ArgumentParser(); p.add_argument("--datasets", default="", help="names, or all"); p.add_argument("--more", action="store_true"); p.add_argument("--models", default=""); p.add_argument("--check", action="store_true"); a = p.parse_args()
@@ -22,8 +22,20 @@ if a.check: sys.exit(3 if missing else 0)
 if not missing: sys.exit(print("Data and models are here already."))
 token = os.environ.get("HF_READ_TOKEN")
 if not token: sys.exit("No key given. The tiles are private and two of the models need accepted terms.")
+os.environ["HF_HUB_DISABLE_XET"] = "1"      # its extra request for each file runs into the limit of 1,000 in 5 minutes, and then it crashes
 from huggingface_hub import HfApi, snapshot_download
-me = HfApi(token=token).whoami()["name"]      # the tiles are in the account the key belongs to
+
+
+def patient(ask, tries=30):
+    """ask(), again after a minute if Hugging Face's request limit or the connection got in the way. Files that are here already are kept."""
+    for k in range(tries):
+        try: return ask()
+        except Exception as e:
+            if k == tries - 1 or getattr(getattr(e, "response", None), "status_code", 0) in (401, 403, 404) or getattr(e, "errno", 0) in (28, 122): raise      # no access, or the disk is full
+            print(f"   {type(e).__name__}: {str(e)[:150]}. Going on in a minute", flush=True); time.sleep(60)
+
+
+me = patient(lambda: HfApi(token=token).whoami()["name"])      # the tiles are in the account the key belongs to
 
 
 def sha(f):
@@ -35,12 +47,13 @@ def sha(f):
 
 for k, (repo, kind, rev, to, patterns) in missing:
     if repo == TILES or repo in MORE: repo = f"{me}/{repo}"
-    info = HfApi(token=token).repo_info(repo, repo_type=kind, revision=rev, files_metadata=True)
+    info = patient(lambda: HfApi(token=token).repo_info(repo, repo_type=kind, revision=rev, files_metadata=True))
     files = [f for f in info.siblings if any(fnmatch.fnmatch(f.rfilename, q) for q in patterns)]
     if kind == "model" and any(f.rfilename.endswith(".safetensors") for f in files): files = [f for f in files if not f.rfilename.endswith(".bin")]
     if not files: sys.exit(f"{repo}: none of the expected files are there")
     print(f"-> {repo}: {len(files)} files, {sum(f.size for f in files) / 1e9:.1f} GB", flush=True)
-    snapshot_download(repo, repo_type=kind, revision=info.sha, local_dir=to, allow_patterns=[f.rfilename for f in files], token=token)
+    for f in to.glob(".cache/huggingface/download/**/*.incomplete"): f.unlink()      # may be from the other way of downloading, with gaps
+    patient(lambda: snapshot_download(repo, repo_type=kind, revision=info.sha, local_dir=to, allow_patterns=[f.rfilename for f in files], token=token))
     print("   checking them", flush=True); ok = {}
     for f in files:
         path = to / f.rfilename
