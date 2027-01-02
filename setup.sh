@@ -32,7 +32,7 @@ if [ "${1:-}" = more ]; then
   unset HF_READ_TOKEN
   mkdir -p prepared; away "$PY" -u src/prep.py; exit
 fi
-if [ "${1:-}" = slides ]; then . ./env.sh; mkdir -p prepared; away "$PY" -u src/cut.py "${2:?dividing-cells, prostate-crowd, lymph-node, breast-type, breast-grade or her2-full}"; exit; fi
+if [ "${1:-}" = slides ]; then . ./env.sh; mkdir -p prepared runs; exec 7> "runs/slides-${2:-none}.lock"; flock -n 7 || { echo "Another cutter already works on ${2:-}, so this one leaves it alone"; exit 1; }; away "$PY" -u src/cut.py "${2:?dividing-cells, prostate-crowd, lymph-node, breast-type, breast-grade or her2-full}"; exit; fi
 echo "== 1 of 3: Python and packages (about 8 GB installed)"
 if [ -z "${PATHOLOGY_PYTHON:-}" ]; then
   mkdir -p bundle env
