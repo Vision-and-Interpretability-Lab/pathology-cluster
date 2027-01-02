@@ -12,7 +12,7 @@ The limits are guesses from textbooks, fixed here before any slide was scored. N
 import argparse, csv, io, os, time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
-import cv2, numpy as np, pyarrow.parquet as pq
+import cv2, numpy as np
 from PIL import Image
 from scipy import ndimage as nd
 from fair import HED
@@ -42,15 +42,16 @@ def find(im):
     return lab, spot, area[good], width[good]
 
 
-def tiles(f, which=None):
-    t = pq.read_table(f, columns=["image"]).column("image"); return [np.asarray(Image.open(io.BytesIO(t[int(i)]["bytes"].as_py())).convert("RGB")) for i in (range(len(t)) if which is None else which)]
+def tiles(f, which):
+    """The pictures of these tiles of a full.py file (<slide>.z025.jpgs)."""
+    from full import Tiles
+    t = Tiles(f); return [np.asarray(Image.open(io.BytesIO(t[int(i)])).convert("RGB")) for i in which]
 
 
 def places(slide, f):
-    """The clean tumour tiles of a slide at 0.25 (the close view's own clean mark, then the count against grade.LEAST), after checking that the tumour scores
-    are for the tiles of this file in this order."""
-    from grade import clean, tumour
-    t = pq.read_table(f, columns=["x", "y"]); xy = np.c_[t.column("x").to_numpy(), t.column("y").to_numpy()]; return tumour(slide, "z025", xy, clean("z025", slide, len(xy)))
+    """The tumour tiles of a slide at 0.25 (all of full.py's tiles are clean), after checking that the tumour scores are for the tiles of this file in this order."""
+    from grade import tumour
+    return tumour(slide, "z025", np.load(f.with_suffix(".npz"))["xy"])
 
 
 def one(job):
@@ -74,9 +75,9 @@ def picture(im):
 
 
 def main():
-    from grade import Study, tile_files
+    from grade import Study, tiles_file
     p = argparse.ArgumentParser(); p.add_argument("--task", default="kidney_grade"); p.add_argument("--out", required=True); p.add_argument("--qc", default="runs/grade-qc"); p.add_argument("--workers", type=int, default=min(16, os.cpu_count() or 2)); a = p.parse_args(); st, run, t0 = Study(a.task), Run(a.out), time.time(); run.lines(keep=0)
-    where = tile_files("z025"); jobs = [(r["slide_id"], where.get(safe(r["slide_id"]))) for r in st.rows]; res = {}; Path(a.qc).mkdir(parents=True, exist_ok=True)
+    where = {safe(r["slide_id"]): tiles_file("z025", r["dataset"], r["slide_id"]) for r in st.rows}; where = {k: f for k, f in where.items() if f.exists()}; jobs = [(r["slide_id"], where.get(safe(r["slide_id"]))) for r in st.rows]; res = {}; Path(a.qc).mkdir(parents=True, exist_ok=True)
     for g in (2, 4):                                              # training patients only. The first three of each grade, five tumour tiles each
         for i in [i for i in st.T if st.grade[i] == g and safe(st.rows[i]["slide_id"]) in where][:3]:
             s = st.rows[i]["slide_id"]; which, _ = places(s, where[safe(s)])

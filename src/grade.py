@@ -8,7 +8,7 @@ held-out patients. So nothing, not even when to stop, is chosen on patients whos
 Each run writes scores.npz, with the slide, patient and part of every row, so it is joined by name, never by position:
     held   the held-out answer of every training patient          val    the validation patients, averaged over the five parts
     inner  for each part, the answer of each of its training patients from the inner model that never saw it. A6 picks its base arm on these only
-    why    why a slide was left out ('' if it was not). Left out means: no numbers, no clean tile, fewer than LEAST tumour tiles (tumour arms), no nuclei (A6)
+    why    why a slide was left out ('' if it was not). Left out means: no numbers, no tiles, fewer than LEAST tumour tiles (tumour arms), no nuclei (A6)
 A5 also keeps cum and val_cum (P(grade > 1), P(> 2), P(> 3)) and classes (P(grade 1) to P(4)); held is the log-odds of P(grade >= 3), g4 that of P(grade 4).
 """
 import argparse, collections, copy, csv, functools, hashlib, json, resource, sys, time
@@ -19,15 +19,18 @@ from fair import chances, finite, folds, site, unit
 from keep import Run, answers, put, stage
 from train_heads import DEV, Head, safe
 
-NUMBERS = {"today": "features/h-optimus-0", **{z: f"features/grade-{z}/h-optimus-0" for z in ("z025", "z050", "z100", "z200")}}
+SUFFIX = {"z050": "", "z050p": "", "z025": ".z025", "z100": ".z100", "z200": ".z200"}      # full.py's file names: the 0.5 tiles plain, the zoom sets with the zoom
+SETS = ("full-kidney-grade", "full-kidney-grade-zooms", "full-kidney-grade-z025", "full-kidney-grade-z100", "full-kidney-grade-z200")      # the tile sets of full.py this study reads
+numbers = lambda z, ds, slide: Path("features/h-optimus-0" if z == "today" else "features-full/h-optimus-0") / ds / f"{safe(slide)}{SUFFIX.get(z, '')}.safetensors"
+tiles_file = lambda z, ds, slide: Path("full") / ds / f"{safe(slide)}{SUFFIX[z]}.jpgs"      # full.Tiles reads it; its .npz beside it has xy and step
 ARMS = {                                                          # which tiles (zoom, how many at most), only tumour?, how
-    "today": ([("today", 270)], False, "head"), "n270": ([("z050", 270)], False, "head"), "n1000": ([("z050", 1000)], False, "head"), "n3000": ([("z050", 3000)], False, "head"), "nall": ([("z050", None)], False, "head"),
-    "z025": ([("z025", 2000)], False, "head"), "z050": ([("z050", 2000)], False, "head"), "z100": ([("z100", None)], False, "head"), "z200": ([("z200", None)], False, "head"), "both": ([("z050", 2000), ("z100", None)], False, "head"),
-    "tumour050": ([("z050", None)], True, "head"), "tumour100": ([("z100", None)], True, "head"), "worst": ([("z050", None)], True, "worst"), "order": ([("today", 270)], False, "order"),
+    "today": ([("today", 270)], False, "head"), "nall": ([("z050", None)], False, "head"),      # tile counts at 0.5 are mrudduni's full-heads runs; nall is A5's binary twin
+    "z025": ([("z025", 2000)], False, "head"), "z050": ([("z050p", 2000)], False, "head"), "z100": ([("z100", None)], False, "head"), "z200": ([("z200", None)], False, "head"), "both": ([("z050p", 2000), ("z100", None)], False, "head"),
+    "tumour050": ([("z050", None)], True, "head"), "tumour100": ([("z100", None)], True, "head"), "worst": ([("z050", None)], True, "worst"), "order": ([("z050", None)], False, "order"),
     "nucleoli": (None, None, "nucleoli"), "plus": (None, None, "plus")}
-CHOICE = {n: f"runs/grade-{n}" for n in ("a0-today", "a1-270", "a1-1000", "a1-3000", "a1-all", "a2-025", "a2-050", "a2-100", "a2-200", "a2-both", "a3-tumour-050", "a3-tumour-100", "a4-worst", "a5-order")}      # the arms that `plus` may build on, in this order for ties
+CHOICE = {n: f"runs/grade-{n}" for n in ("a0-today", "a2-025", "a2-050", "a2-100", "a2-200", "a2-both", "a3-tumour-050", "a3-tumour-100", "a4-worst", "a5-order")}      # the arms that `plus` may build on, in this order for ties
 TOP = (.5, .75, .9, .95, .99)                                    # worst areas: the mean of the tiles above this share
-TODAY = "today's tiles"                                          # the release mark of arms that read only features/h-optimus-0 (A0, A5)
+TODAY = "today's tiles"                                          # the release mark of arms that read only features/h-optimus-0 (A0)
 CUT, LEAST = .5, 20                                              # a tumour tile scores above CUT; a slide with fewer than LEAST of them is left out of the tumour arms, never filled up
 CAP = 65536                                                      # tiles in one pass through a head: 65,536 x 1,536 numbers are 0.4 GiB as float32
 
@@ -62,55 +65,36 @@ def both(st, idx, what):
     if len(set(st.high[idx])) < 2: raise SystemExit(f"{what}: {len(idx)} slides and only one answer among them after the exclusions. Stopping rather than scoring that.")
 
 
-def tumour(slide, zoom, xy=None, keep=None):
-    """Tumour tiles of a slide as places in its tile file, rising: clean (keep: the cutter's mark, None if the file has none) and a finite score (for coarse
-    zooms: enough of the place scored, see grade_tumour.COVER) above CUT and at most 1. Only those count against LEAST.
+def tumour(slide, zoom, xy=None):
+    """Tumour tiles of a slide as places in its tile file, rising: a finite score (for coarse zooms: enough of the place scored, see grade_tumour.COVER) above
+    CUT and at most 1. Only those count against LEAST. Every tile of full.py is clean already (it keeps clean tiles only).
     Gives (places, None), or (None, reason) if the zoom has no score or fewer than LEAST such tiles. xy: the tile corners of the numbers, checked against the scores."""
     q = np.load(f"features/grade-tumour/{safe(slide)}.npz")
     if "release" in q.files and str(q["release"]) != release(): raise SystemExit(f"{slide}: the tumour scores were made from another release ({q['release']}, now {release()}). Run grade-tumour again.")
     if zoom not in q.files: return None, f"no tumour score at {zoom}"
     if xy is not None and not np.array_equal(q[f"{zoom}_xy"], xy): raise SystemExit(f"{slide} {zoom}: the tumour scores belong to other tiles or another order than the numbers. Run grade-tumour again.")
-    p = q[zoom]; ok = np.isfinite(p) & (p > CUT) & (p <= 1)
-    if keep is not None:
-        if len(keep) != len(p): raise SystemExit(f"{slide} {zoom}: {len(keep)} clean marks for {len(p)} tumour scores")
-        ok &= keep
-    i = np.flatnonzero(ok)
-    return (i, None) if len(i) >= LEAST else (None, f"{len(i)} clean tumour tiles at {zoom}, fewer than {LEAST}")
+    p = q[zoom]; i = np.flatnonzero(np.isfinite(p) & (p > CUT) & (p <= 1))
+    return (i, None) if len(i) >= LEAST else (None, f"{len(i)} tumour tiles at {zoom}, fewer than {LEAST}")
 
 
-FILES = {}
-def tile_files(z):
-    """slide name -> its tile file at this zoom."""
-    if z not in FILES: FILES[z] = {f.stem: f for f in Path(f"prepared/grade-tiles/{z}").glob("part*/data/*/sorce/*.parquet")}
-    return FILES[z]
-
-
-def clean(z, slide, n):
-    """The cutter's clean mark of each tile, if its file has that column (None: every tile counts as clean)."""
-    import pyarrow.parquet as pq
-    f = tile_files(z).get(safe(slide))
-    if f is None or "clean" not in pq.read_schema(f).names: return None
-    c = pq.read_table(f, columns=["clean"]).column("clean").to_numpy(zero_copy_only=False).astype(bool)
-    if len(c) != n: raise SystemExit(f"{slide} {z}: {len(c)} tiles in the file, {n} numbers")
-    return c
+def pair(ds, slide):
+    """The 0.25 tiles and the 0.5 tiles at the same places, in the 0.25 file's (random) order: (places in the z025 file, places in the z050 file).
+    full.py puts a 0.25 tile in the middle of a 0.5 tissue tile, its corner a quarter of the 0.5 step further. A place missing at 0.5 (not clean there, or past
+    the 12,000) is left out."""
+    a, b = (np.load(tiles_file(z, ds, slide).with_suffix(".npz")) for z in ("z025", "z050")); at = {(x, y): j for j, (x, y) in enumerate(b["xy"].tolist())}; k = int(b["step"]) // 4
+    got = [(i, at.get((x - k, y - k))) for i, (x, y) in enumerate(a["xy"].tolist())]; got = [q for q in got if q[1] is not None]
+    return np.array([i for i, _ in got], int), np.array([j for _, j in got], int)
 
 
 @functools.lru_cache(None)
 def release():
-    """Which published set of tiles this run read: the folder setup.sh grade points at (named by the data set's commit) and a fingerprint of its release.json."""
-    g = Path("prepared/grade-tiles"); f = g / "release.json"
-    return f"{g.resolve().name} {hashlib.sha256(f.read_bytes()).hexdigest()[:12]}" if f.exists() else "no release.json"
+    """Which tiles this run read: each of full.py's sets in SETS that is here, with a fingerprint of its list (prepared/<set>/index.csv, written once when the set is whole)."""
+    q = [Path("prepared") / n / "index.csv" for n in SETS]; return "; ".join(f"{f.parent.name} {hashlib.sha256(f.read_bytes()).hexdigest()[:12]}" for f in q if f.exists()) or "no tile list"
 
 
 def cohort(st, why):
     """Fingerprint of the ordered rows (dataset, slide, patient, part, grade) and of which are left out and why."""
     return hashlib.sha256("".join(f"{a}|{b}|{c}|{d}|{g}|{why.get(i, '')}\n" for i, (a, b, c, d, g) in enumerate(zip(st.dataset, st.slide, st.patient, st.part, st.grade))).encode()).hexdigest()[:16]
-
-
-def stamp(q):
-    """The release an embedding file says it was read from (embed_grade.py), or None."""
-    from safetensors import safe_open
-    with safe_open(str(q), "pt") as f: return (f.metadata() or {}).get("release")
 
 
 def memory():
@@ -119,23 +103,23 @@ def memory():
 
 
 class Bags:
-    """The numbers of every slide's tiles, in the computer's memory; groups of slides go to the card one at a time (chunks). Two zooms together get a mark that
-    says which is which. A slide is left out, with its reason in why, if a zoom has no numbers, no clean tile, or (only tumour) fewer than LEAST tumour tiles."""
+    """The numbers of every slide's tiles (features-full, from full.py's tiles; A0 reads today's 270), in the computer's memory; groups of slides go to the card
+    one at a time (chunks). Two zooms together get a mark that says which is which. A slide is left out, with its reason in why, if a zoom has no numbers, no
+    tile, or (only tumour) fewer than LEAST tumour tiles. At 0.5 "all" means all the tiles full.py kept: up to 12,000 random clean tiles."""
     def __init__(self, st, parts, only_tumour):
         self.x, self.why, lost = [None] * len(st.rows), {}, []; stage(f"reading the numbers of {len(st.rows)} slides")
         for i, r in enumerate(st.rows):
             out, why = [], None
             for k, (z, most) in enumerate(parts):
-                q = Path(NUMBERS[z]) / r["dataset"] / f"{safe(r['slide_id'])}.safetensors"
+                q = numbers(z, r["dataset"], r["slide_id"])
                 if not q.exists(): why = f"no numbers at {z}"; lost.append(i); break
                 t = load_file(q); x = t["features"]; keep = np.arange(len(x))
-                if z != "today" and stamp(q) not in (None, release().split()[0]): raise SystemExit(f"{q} was read from release {stamp(q)}, the tiles now are {release()}. Read them again.")
-                c = None if z == "today" else clean(z, r["slide_id"], len(x))
-                if only_tumour:                                   # clean first, then the count against LEAST
-                    keep, why = tumour(r["slide_id"], z, t["coords"].numpy(), c)
+                if z != "today" and not np.array_equal(t["coords"].numpy(), np.load(tiles_file(z, r["dataset"], r["slide_id"]).with_suffix(".npz"))["xy"]): raise SystemExit(f"{q}: the numbers are not those of the tiles in full/ now. Read them again.")
+                if z == "z050p": keep = pair(r["dataset"], r["slide_id"])[1]      # the 0.5 tiles at the places of the 0.25 ones
+                if only_tumour:
+                    keep, why = tumour(r["slide_id"], z, t["coords"].numpy())
                     if keep is None: break
-                elif c is not None: keep = keep[c]
-                if not len(keep): why = f"no clean tile at {z}"; break
+                if not len(keep): why = f"no tiles at {z}"; break
                 x = x[torch.from_numpy(keep[:most])]; out.append(torch.cat([x, F.one_hot(torch.full((len(x),), k), len(parts)).to(x.dtype)], 1) if len(parts) > 1 else x)
             if why: self.why[i] = why
             else: self.x[i] = torch.cat(out)
@@ -306,7 +290,7 @@ def main():
     if how in ("nucleoli", "plus"): x, why = nuclei(st); ok = np.isfinite(x).all(1); have = lambda idx: idx[ok[idx]]
     else: d = Bags(st, parts, only); have, why = d.have, d.why
     V = have(st.V); both(st, V, "validation"); run.lines(keep=0); left = {"validation": int(len(st.V) - len(V))}
-    tag = TODAY if parts and all(z == "today" for z, _ in parts) else release(); sig = cohort(st, why)      # A0 and A5 read today's tiles only: no grade release
+    tag = TODAY if parts and all(z == "today" for z, _ in parts) else release(); sig = cohort(st, why)      # A0 reads today's tiles only: no grade release
     for f, (tr, te) in enumerate(st.outer):
         t0, kept = time.time(), run.d / f"part{f}.npz"; tr, te = have(tr), have(te); note = ""; left[f"part {f + 1}"] = int(len(st.outer[f][1]) - len(te)); both(st, tr, f"part {f + 1} training"); both(st, te, f"part {f + 1} held-out")
         torch.cuda.is_available() and torch.cuda.reset_peak_memory_stats()

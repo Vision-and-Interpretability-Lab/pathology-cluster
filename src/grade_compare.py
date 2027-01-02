@@ -113,6 +113,8 @@ def main(argv=None, draws=2000):
         if "ref_held" in g["s"]:                                  # A6 plus against the same stack without the nuclei (same base, rows and fitting): the nuclei's own effect
             b = dict(g, held=g["s"]["ref_held"], val=g["s"]["ref_val"], hp=np.where(T, P(g["s"]["ref_held"]), np.nan), vp=np.where(V, P(g["s"]["ref_val"]), np.nan), what="the same stack without the nuclei", g4=None)
             lines.append(row(n + ", without the nuclei", b, None, "", "reference")); lines.append(row(n + ", nuclei effect", g, b, n + ", without the nuclei", "exploratory"))
+        if n == "grade-a5-order" and "hp" in got.get("grade-a5-binary", {}):      # the four grades in order against low or high, on the same tiles and head
+            q = got["grade-a5-binary"]; lines.append(row(n + ", against binary on the same tiles", g, q, "grade-a5-binary", "exploratory"))
         if g["tuned"] and n + "-frozen" in got and "hp" in got[n + "-frozen"]:      # tuning against the same run with the model frozen
             f = got[n + "-frozen"]; lines.append(row(n + ", against frozen", g, f, n + "-frozen", "exploratory" if g["done"] == 5 and f["done"] == 5 else "provisional"))
     ex = [i for i, l in enumerate(lines) if l["role"] == "exploratory"]; adj = holm([lines[i]["p"] for i in ex]); k = HEAD.index("Holm p")

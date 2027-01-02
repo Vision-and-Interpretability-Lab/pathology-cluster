@@ -4,21 +4,22 @@
 
 What is different: only tumour tiles; 32 tiles of a slide in each step, not 16; scored on the same number of tiles all the time; and a number of rounds fixed beforehand instead of the best
 round on the held-out patients, which picked luck. Same five parts, so the scores compare with grade.py. It saves after every round and continues from there.
-Tiles: at both zooms the same places, the tumour tiles (grade.tumour, scored at 0.5) among the 2,000 places that have a 0.25 tile, clean at both zooms, so the two
-zooms differ in zoom alone. A slide with fewer than grade.LEAST of them is left out of both and counted. Learning: at most --tiles random tiles of a slide a step; a slide with fewer gives
-all it has, masked, and the other slides of the step keep their --tiles. Scoring: the first --score of a slide's places in the file's (random) order, always the same.
+Tiles (full.py's, all clean): at both zooms the same places, the tumour tiles (grade.tumour, scored at 0.5) among the 2,000 places that have a 0.25 tile and a
+0.5 tile (grade.pair), so the two zooms differ in zoom alone. At 0.5 these are early tiles of the file, but some may lie past 2,000: T1 at 0.5 stops on a file that
+`full.py trim` has cut. A slide with fewer than grade.LEAST of them is left out of both and counted. Learning: at most --tiles random tiles of a slide a step; a slide with fewer gives
+all it has, masked, and the other slides of the step keep their --tiles. Scoring: the first --score of a slide's places in the 0.25 file's (random) order, always the same.
 --frozen: the control. The same patients, places, head, draws and rounds, with the model left as it is (LoRA added but never trained, so it adds nothing).
 """
 import argparse, collections, io, os, time
 from concurrent.futures import ThreadPoolExecutor
-import numpy as np, pyarrow.parquet as pq, timm, torch, torch.nn as nn, torch.nn.functional as F
+import numpy as np, timm, torch, torch.nn as nn, torch.nn.functional as F
 from PIL import Image
 from embed import HOPT
 from fair import chances, finite, recolour
-from grade import LEAST, Study, auc, clean, cohort, finish, memory, release, tile_files, tumour
+from grade import LEAST, Study, auc, cohort, finish, memory, pair, release, tiles_file, tumour
 from keep import Run, stage
 from lora import LoRA
-from train_heads import DEV, Head, safe
+from train_heads import DEV, Head
 
 
 class Net(nn.Module):
@@ -36,43 +37,38 @@ class Net(nn.Module):
         f = self.body((x - self.mean) / self.std).float(); h = f.new_zeros(*mask.shape, f.shape[1]); h[mask] = f; return self.head(h, mask)
 
 
-def places(slide, f050, f025):
-    """The tumour places of a slide, the same at both zooms: tile j of z025 lies in the middle of tile j of z050, which is checked here, and its tumour score is that
-    of the z050 tile. A place counts only if it is clean at both zooms and a tumour tile; then the count against LEAST.
-    Gives (places in the tile files, None) or (None, why the slide is left out)."""
-    xy = lambda q: (lambda t: np.c_[t.column("x").to_numpy(), t.column("y").to_numpy()])(pq.read_table(q, columns=["x", "y"]))
-    c, z = xy(f025), xy(f050)
-    if len(z) < len(c) or len(c) and len(np.unique(c - z[:len(c)], axis=0)) != 1: raise SystemExit(f"{slide}: the 0.25 tiles are not in the middle of the first 0.5 tiles, in order")
-    k025, k050 = clean("z025", slide, len(c)), clean("z050", slide, len(z)); keep = np.ones(len(c), bool)
-    for k in (k025, None if k050 is None else k050[:len(c)]): keep = keep if k is None else keep & k
-    return tumour(slide, "z025", c, keep)
+def places(ds, slide, zoom):
+    """The tumour places of a slide in the tile file of this zoom, the same places at both zooms: the 0.25 tiles that have a 0.5 tile at their place (grade.pair)
+    and are tumour (grade.tumour, scored at 0.5), in the 0.25 file's random order. Gives (places, None) or (None, why the slide is left out)."""
+    i025, i050 = pair(ds, slide); t, why = tumour(slide, "z025", np.load(tiles_file("z025", ds, slide).with_suffix(".npz"))["xy"])
+    if t is None: return None, why
+    ok = np.isin(i025, t); got = (i025 if zoom == "z025" else i050)[ok]
+    return (got, None) if len(got) >= LEAST else (None, f"{len(got)} tumour tiles at places with both zooms, fewer than {LEAST}")
 
 
 def pictures(file, want):
-    """The JPEGs of these tiles. The file is in groups of 1,000, and only the needed groups are read."""
-    f, out, at = pq.ParquetFile(file), [], 0
-    for g in range(f.num_row_groups):
-        n = f.metadata.row_group(g).num_rows; i = want[(want >= at) & (want < at + n)] - at; at += n
-        if len(i): t = f.read_row_group(g, columns=["image"]).column("image"); out += [t[int(k)]["bytes"].as_py() for k in i]
-    return out
+    """The JPEGs of these tiles of a full.py file. A 0.5 file cut down to 2,000 tiles by `full.py trim` lacks some of them: then T1 stops rather than use others."""
+    from full import Tiles
+    t = Tiles(file)
+    if len(want) and int(max(want)) >= len(t): raise SystemExit(f"{file} has {len(t)} tiles and T1 needs tile {int(max(want))}: it was trimmed (full.py trim). T1 at 0.5 must run before the trim.")
+    return [t[int(i)] for i in want]
 
 
 def main():
     p = argparse.ArgumentParser(); p.add_argument("--task", default="kidney_grade"); p.add_argument("--zoom", required=True, choices=["z050", "z025"]); p.add_argument("--fold", type=int, required=True, choices=range(5)); p.add_argument("--out", required=True); p.add_argument("--weights")
     p.add_argument("--keep", type=int, default=1000, help="tumour tiles of a slide to learn from"); p.add_argument("--score", type=int, default=270, help="tiles of a slide for every score"); p.add_argument("--slides", type=int, default=8); p.add_argument("--tiles", type=int, default=32); p.add_argument("--epochs", type=int, default=6, help="fixed: the first tuning runs gained nothing after the first few rounds")
     p.add_argument("--stop_ep", type=int, default=0, help="stop after this round, to continue later"); p.add_argument("--tiny", action="store_true", help="a small stand-in model, to check the code"); p.add_argument("--frozen", action="store_true", help="the control: the model is not tuned, only the head learns"); a = p.parse_args()
-    st = Study(a.task); amp = lambda: torch.autocast(DEV, torch.bfloat16, enabled=DEV == "cuda"); where, near, far = tile_files(a.zoom), tile_files("z025"), tile_files("z050"); stage("finding the tumour places"); why = {}
+    st = Study(a.task); amp = lambda: torch.autocast(DEV, torch.bfloat16, enabled=DEV == "cuda"); where = lambda r: tiles_file(a.zoom, r["dataset"], r["slide_id"]); stage("finding the tumour places"); why = {}
     for i, r in enumerate(st.rows):
-        k = safe(r["slide_id"])
-        if k not in far or k not in near: why[i] = "no tiles"; continue
-        got, w = places(r["slide_id"], far[k], near[k])
+        if not all(tiles_file(z, r["dataset"], r["slide_id"]).exists() for z in ("z050", "z025")): why[i] = "no tiles"; continue
+        got, w = places(r["dataset"], r["slide_id"], a.zoom)
         if got is None: why[i] = w
         else: r["places"] = got
     lost = sorted(why); gone = sum(w == "no tiles" for w in why.values())
     if gone > .03 * len(st.rows): raise SystemExit(f"{gone} slides have no tiles")
     tr, te, V = (np.setdiff1d(q, lost) for q in (*st.outer[a.fold], st.V)); left = dict(training=len(st.outer[a.fold][0]) - len(tr), held_out=len(st.outer[a.fold][1]) - len(te), validation=len(st.V) - len(V), reasons=dict(collections.Counter(w if w == "no tiles" else "too few tumour tiles" for w in why.values())))
     print("part", a.fold + 1, "training", len(tr), "held-out", len(te), "validation", len(V), "left out", left, flush=True); stage(f"reading the tumour tiles of {len(st.rows) - len(lost)} slides")
-    pool, ahead = ThreadPoolExecutor(max(4, min(12, (os.cpu_count() or 8) // 2))), ThreadPoolExecutor(2); load = lambda i: [] if i in why else pictures(where[safe(st.rows[i]["slide_id"])], st.rows[i]["places"][:a.keep if i in tr else a.score]); x = list(pool.map(load, range(len(st.rows)))); pixels = lambda b: np.asarray(Image.open(io.BytesIO(b)).convert("RGB"))
+    pool, ahead = ThreadPoolExecutor(max(4, min(12, (os.cpu_count() or 8) // 2))), ThreadPoolExecutor(2); load = lambda i: [] if i in why else pictures(where(st.rows[i]), st.rows[i]["places"][:a.keep if i in tr else a.score]); x = list(pool.map(load, range(len(st.rows)))); pixels = lambda b: np.asarray(Image.open(io.BytesIO(b)).convert("RGB"))
 
     def batches(wanted):                                          # unpacks the next few while the card works, so it doesn't wait. Short slides are padded and masked
         def one(w):
