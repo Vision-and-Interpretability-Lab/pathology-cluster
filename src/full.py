@@ -2,7 +2,8 @@
 
     python src/full.py cut full-kidney-grade --workers 8      SORCE and TCGA clear cell, the slides of the kidney grade question
     python src/full.py cut full-kidney                        the other kidney slides. Also: full-glioma, full-lung, full-breast
-    python src/full.py trim full-kidney-grade                 after the read runs: keeps 2,000 random tiles of each slide for tuning, deletes the rest
+    python src/full.py trim full-kidney-grade                 after the read runs: keeps 2,000 random tiles of each slide for tuning, deletes the rest.
+                                                              It waits for unfinished runs that read the tiles past 2,000 ("untrimmed" in experiments.json); --force: not
     python src/full.py get full-kidney-grade --repo NAME/REPO   instead of cutting: fetches bundles that src/vm.py cut and src/push.py uploaded
     python src/full.py count                                  what is here
     python src/full.py list full-kidney-grade-z100            the list of slides for src/vm.py (lists/SET.csv in the bucket)
@@ -169,6 +170,8 @@ def trim(a):
     from safetensors import safe_open
     saved = kept = 0; import readers as e
     if a.set in ZOOM or a.set == ZOOMS: raise SystemExit(f"{a.set} is kept whole")
+    wait = [e["name"] for e in json.load(open("experiments.json")) if a.set in e.get("untrimmed", []) and not Path(f"runs/{e['name']}/DONE").exists()]
+    if wait and not a.force: raise SystemExit(f"Not trimmed: {len(wait)} unfinished runs still read all tiles of {a.set}: {', '.join(wait)}. Trim once they are finished, or with --force if they are given up.")
     for r in rows(a.set):
         f = OUT / r["dataset"] / f"{e.Image_ok(r['slide_id'])}.jpgs"
         if not f.exists(): continue
@@ -192,6 +195,6 @@ def count(a):
 
 
 if __name__ == "__main__":
-    p = argparse.ArgumentParser(); p.add_argument("do", choices=["cut", "get", "trim", "count", "list"]); p.add_argument("set", nargs="?", choices=SETS); p.add_argument("--workers", type=int, default=4); p.add_argument("--limit", type=int); p.add_argument("--most", type=int, default=12000, help="clean tiles of each slide, a random choice. 0: all"); p.add_argument("--repo"); p.add_argument("--room", type=float, default=ROOM); a = p.parse_args()
+    p = argparse.ArgumentParser(); p.add_argument("do", choices=["cut", "get", "trim", "count", "list"]); p.add_argument("set", nargs="?", choices=SETS); p.add_argument("--workers", type=int, default=4); p.add_argument("--limit", type=int); p.add_argument("--most", type=int, default=12000, help="clean tiles of each slide, a random choice. 0: all"); p.add_argument("--repo"); p.add_argument("--room", type=float, default=ROOM); p.add_argument("--force", action="store_true", help="trim: even while runs that read all tiles are unfinished"); a = p.parse_args()
     if a.do != "count" and not a.set: raise SystemExit("Which set? " + ", ".join(SETS))
     dict(cut=cut, get=get, trim=trim, count=count, list=listing)[a.do](a)

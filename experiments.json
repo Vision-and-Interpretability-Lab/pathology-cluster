@@ -3792,7 +3792,10 @@
   "models": [],
   "gib": 12,
   "ram": 20,
-  "long": -1
+  "long": -1,
+  "sets": [
+   "full-kidney-grade-zooms"
+  ]
  },
  {
   "name": "grade-a2-100",
@@ -3847,7 +3850,10 @@
   "models": [],
   "gib": 30,
   "ram": 30,
-  "long": -1
+  "long": -1,
+  "sets": [
+   "full-kidney-grade-zooms"
+  ]
  },
  {
   "name": "grade-a3-tumour-050",
@@ -3918,6 +3924,28 @@
   "long": -1
  },
  {
+  "name": "grade-a5-binary",
+  "group": "grade-study",
+  "about": "The control of A5: a low/high head on the same 0.5 tiles (all of up to 12,000), so the four ordered grades can be read apart from the tile change",
+  "script": "grade.py",
+  "flags": "--task kidney_grade --arm nall",
+  "needs": [
+   "full-read-hoptimus-kidney-grade-1",
+   "full-read-hoptimus-kidney-grade-2",
+   "full-read-hoptimus-kidney-grade-3",
+   "full-read-hoptimus-kidney-grade-4",
+   "full-read-hoptimus-kidney-grade-5",
+   "full-read-hoptimus-kidney-grade-6",
+   "full-read-hoptimus-kidney-grade-7",
+   "full-read-hoptimus-kidney-grade-8"
+  ],
+  "datasets": [],
+  "models": [],
+  "gib": 6,
+  "ram": 12,
+  "long": -1
+ },
+ {
   "name": "grade-a6-nucleoli",
   "group": "grade-study",
   "about": "Nuclei and nucleoli alone, logistic regression",
@@ -3972,7 +4000,13 @@
   ],
   "gib": 44,
   "ram": 32,
-  "long": 0
+  "long": 0,
+  "sets": [
+   "full-kidney-grade-zooms"
+  ],
+  "untrimmed": [
+   "full-kidney-grade"
+  ]
  },
  {
   "name": "grade-t1-050-fold2",
@@ -3989,7 +4023,13 @@
   ],
   "gib": 44,
   "ram": 32,
-  "long": 0
+  "long": 0,
+  "sets": [
+   "full-kidney-grade-zooms"
+  ],
+  "untrimmed": [
+   "full-kidney-grade"
+  ]
  },
  {
   "name": "grade-t1-050-fold3",
@@ -4006,7 +4046,13 @@
   ],
   "gib": 44,
   "ram": 32,
-  "long": 0
+  "long": 0,
+  "sets": [
+   "full-kidney-grade-zooms"
+  ],
+  "untrimmed": [
+   "full-kidney-grade"
+  ]
  },
  {
   "name": "grade-t1-050-fold4",
@@ -4023,7 +4069,13 @@
   ],
   "gib": 44,
   "ram": 32,
-  "long": 0
+  "long": 0,
+  "sets": [
+   "full-kidney-grade-zooms"
+  ],
+  "untrimmed": [
+   "full-kidney-grade"
+  ]
  },
  {
   "name": "grade-t1-050-fold5",
@@ -4040,7 +4092,13 @@
   ],
   "gib": 44,
   "ram": 32,
-  "long": 0
+  "long": 0,
+  "sets": [
+   "full-kidney-grade-zooms"
+  ],
+  "untrimmed": [
+   "full-kidney-grade"
+  ]
  },
  {
   "name": "grade-t1-050-frozen-fold1",
@@ -4057,7 +4115,13 @@
   ],
   "gib": 24,
   "ram": 32,
-  "long": 0
+  "long": 0,
+  "sets": [
+   "full-kidney-grade-zooms"
+  ],
+  "untrimmed": [
+   "full-kidney-grade"
+  ]
  },
  {
   "name": "grade-t1-050-frozen-fold2",
@@ -4074,7 +4138,13 @@
   ],
   "gib": 24,
   "ram": 32,
-  "long": 0
+  "long": 0,
+  "sets": [
+   "full-kidney-grade-zooms"
+  ],
+  "untrimmed": [
+   "full-kidney-grade"
+  ]
  },
  {
   "name": "grade-t1-050-frozen-fold3",
@@ -4091,7 +4161,13 @@
   ],
   "gib": 24,
   "ram": 32,
-  "long": 0
+  "long": 0,
+  "sets": [
+   "full-kidney-grade-zooms"
+  ],
+  "untrimmed": [
+   "full-kidney-grade"
+  ]
  },
  {
   "name": "grade-t1-050-frozen-fold4",
@@ -4108,7 +4184,13 @@
   ],
   "gib": 24,
   "ram": 32,
-  "long": 0
+  "long": 0,
+  "sets": [
+   "full-kidney-grade-zooms"
+  ],
+  "untrimmed": [
+   "full-kidney-grade"
+  ]
  },
  {
   "name": "grade-t1-050-frozen-fold5",
@@ -4125,7 +4207,13 @@
   ],
   "gib": 24,
   "ram": 32,
-  "long": 0
+  "long": 0,
+  "sets": [
+   "full-kidney-grade-zooms"
+  ],
+  "untrimmed": [
+   "full-kidney-grade"
+  ]
  },
  {
   "name": "grade-t1-025-fold1",
@@ -4245,7 +4333,8 @@
    "grade-t1-025-fold2",
    "grade-t1-025-fold3",
    "grade-t1-025-fold4",
-   "grade-t1-025-fold5"
+   "grade-t1-025-fold5",
+   "grade-a5-binary"
   ],
   "datasets": [],
   "models": [],
