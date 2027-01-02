@@ -52,6 +52,9 @@ while :; do   # only what run.py says when it answers counts; an error is "don't
   fi
   if LEFT="$("$PY" run.py --left "$@")" && TODO="$("$PY" run.py --todo "$@")"; then
     [ -n "$LEFT" ] || alive || break
+    if [ ! -s runs/STOPPED ] && [ -z "$(find runs -maxdepth 1 -name 'STOPPED.lifted-*' -newer runs/stage.json 2>/dev/null)" ] && grep -q '"stopped": true' runs/stage.json 2>/dev/null && grep -q '"text": "stopped at: training' runs/stage.json; then
+      sed -n 's/.*"text": "\([^"]*\)".*/\1/p' runs/stage.json > runs/STOPPED   # an older worker stops all training only in its page: kept as a stop for every worker too
+    fi
     if [ -s runs/STOPPED ]; then   # training was stopped for all runs, by whichever worker: none starts until someone runs go again, which lifts it
       [ -n "$HELD" ] || say "=== training is stopped for all runs: $(head -c 200 runs/STOPPED). No worker starts until go is run again"; HELD=1
     elif [ -n "$TODO" ] && [ "$TODO" != "$ENDED" ] && [ -z "$WORKER" ] && ( flock -n 8 ) 8> runs/go.lock; then   # nobody looks after the training, and there is something new to train

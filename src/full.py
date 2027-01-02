@@ -16,7 +16,7 @@ get their own index, for embed.py --full. The 0.5 sets are cut as before.
 Each slide is downloaded, cut and deleted again. It becomes full/<dataset>/<slide>.jpgs, its tiles one after another in random order, and a small .npz
 with where each begins and where it was on the slide. Because the order is random, the first 2,000 are a fair sample. Safe to stop and start again.
 """
-import argparse, collections, csv, hashlib, json, os, shutil, tempfile, time
+import argparse, zipfile, collections, csv, hashlib, json, os, shutil, tempfile, time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 import numpy as np
@@ -44,7 +44,7 @@ def whole(f, size=None, trimmed=False):
         if k < 1 or k >= len(at) or at[k] != n or not trimmed and k != len(at) - 1 or size is not None and n != size: return False
         with open(f, "rb") as o: o.seek(int(at[k - 1])); a = o.read(2); o.seek(n - 2); b = o.read(2)
         return a == b"\xff\xd8" and b == b"\xff\xd9"
-    except (OSError, ValueError, KeyError): return False
+    except (OSError, ValueError, KeyError, EOFError, zipfile.BadZipFile): return False      # a cut-off or empty .npz: fetched again
 
 
 def files_of(s, key):

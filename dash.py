@@ -71,7 +71,7 @@ def total(x):
 
 
 EPOCHS = ("tune.py", "outline.py", "tiles.py", "grade_tune.py")
-UNIT = {"tune.py": "epoch", "outline.py": "epoch", "tiles.py": "epoch", "crops.py": "fold", "train_heads.py": "head", "embed.py": "slides",
+UNIT = {"grade_compare.py": "tables", "tune.py": "epoch", "outline.py": "epoch", "tiles.py": "epoch", "crops.py": "fold", "train_heads.py": "head", "embed.py": "slides",
         "grade.py": "models", "grade_tune.py": "epoch", "grade_tumour.py": "slides", "grade_nuclei.py": "slides"}
 
 
