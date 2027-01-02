@@ -14,7 +14,10 @@ P
 queued() {  # this folder's jobs of that name. Slurm not answering is not an empty queue: asked 5 times, then the exit code says "unknown"
   local k; for k in 1 2 3 4 5; do squeue -h -u "$USER" -n "$1" -o "%i|%T|%R" 2>/dev/null && return 0; sleep 30; done; return 2
 }
-stop() { stage stopped "stopped at: $1. The last lines are below. Fix it, then run the same command again."; exit "${2:-1}"; }   # 1: training stopped for all runs. 3: all done, only single runs were given up
+stop() {  # 1: training stopped for all runs, kept in runs/STOPPED for every worker and for grade.sh until someone runs go again. 3: all done, only single runs were given up
+  [ "${2:-1}" != 1 ] || [ -s runs/STOPPED ] || echo "$1" > runs/STOPPED
+  stage stopped "stopped at: $1. The last lines are below. Fix it, then run the same command again."; exit "${2:-1}"
+}
 earlier() {  # an earlier setup or start of this same folder, still running in another window. Not the downloads and cutting of a data part, which take hours
   local p; for p in $(pgrep -u "$(id -u)" -f 'setup\.sh|slurm\.sh (setup|gpu|test|start)'); do
     [ "$(readlink "/proc/$p/cwd")" = "$PWD" ] && ! tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -Eq 'setup\.sh (data|more|slides|grade)' && return 0
@@ -64,7 +67,7 @@ if [ "$GO_STEP" = work ]; then
   unset HF_READ_TOKEN   # only the downloads need it, and Slurm would keep a copy
   . ./env.sh; READY= BAD=0 SAME=0 MARK= SENT=
   while :; do   # stays until every run is finished: runs join as their data arrives, and new jobs follow when the first three are used up
-    [ -z "$READY" ] || [ ! -s runs/STOPPED ] || stop "training: the first runs all failed"
+    [ ! -s runs/STOPPED ] || stop "training stopped earlier for all runs: $(head -c 300 runs/STOPPED)"   # also a worker that starts later: only go, run by someone, clears it
     kill -0 $REST 2>/dev/null; GOING=$?
     NOW="$("$PY" run.py --ready "$@")" || { sleep 60; continue; }   # run.py did not answer: not known, asked again
     if [ "$NOW" != "$READY" ] || idle; then
@@ -149,7 +152,9 @@ else
 fi
 rm -f runs/check.txt
 echo "=== $(date) go $N $*" >> runs/go.log
-# An earlier go that is still at work is never stopped or signalled: it goes on, and grade.sh starts a new worker once it has ended
+# An earlier go that is still at work is never stopped or signalled: it goes on, and grade.sh starts a new worker once it has ended.
+# Someone running go again is the one thing that lifts a stop of all training (runs/STOPPED): it is kept beside, and said here
+if [ -s runs/STOPPED ]; then echo "An earlier stop of all training is lifted, because go was run again. It said: $(head -c 300 runs/STOPPED)"; mv runs/STOPPED "runs/STOPPED.lifted-$(date +%Y%m%d-%H%M%S)"; fi
 ( flock -n 9 && stage busy "starting" ) 9> runs/go.lock   # not if an earlier go is still at work
 GO_STEP=work nohup setsid bash go.sh "$N" "$@" >> runs/go.log 2>&1 < /dev/null &
 nohup setsid bash grade.sh "$N" "$@" >> runs/grade.log 2>&1 < /dev/null &   # the tiles of src/full.py, the slide sets still missing, and a new worker whenever none is left. Its own lock

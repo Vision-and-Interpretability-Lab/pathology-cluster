@@ -82,7 +82,7 @@ case "${1:-}" in
       echo "Already queued or running, so nothing new was submitted. A running job takes these runs along as soon as it has room."; exit 0
     fi
     hf_setup || echo "Training WITHOUT uploading weights to Hugging Face."
-    rm -f runs/STOPPED
+    [ ! -s runs/STOPPED ] || { echo "Training was stopped for all runs: $(head -c 300 runs/STOPPED). Fix it, then: bash slurm.sh go $N ${*:3} (or remove runs/STOPPED)"; exit 1; }   # never lifted without a person
     PLAN="$("$PY" run.py --plan "${@:3}")" || exit 1; rm -f runs/added.txt
     K=$(awk -F+ '{print NF}' <<< "$PLAN")   # one run per GPU
     [ "$N" -le "$K" ] || { echo "Taking $K GPU(s), not $N: one run uses one GPU."; N=$K; }

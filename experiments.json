@@ -3770,7 +3770,11 @@
   "models": [],
   "gib": 12,
   "ram": 20,
-  "long": -1
+  "long": -1,
+  "sets": [
+   "full-kidney-grade",
+   "full-kidney-grade-zooms"
+  ]
  },
  {
   "name": "grade-a2-050",
@@ -3794,6 +3798,7 @@
   "ram": 20,
   "long": -1,
   "sets": [
+   "full-kidney-grade",
    "full-kidney-grade-zooms"
   ]
  },
@@ -3811,7 +3816,11 @@
   "models": [],
   "gib": 24,
   "ram": 24,
-  "long": -1
+  "long": -1,
+  "sets": [
+   "full-kidney-grade",
+   "full-kidney-grade-zooms"
+  ]
  },
  {
   "name": "grade-a2-200",
@@ -3826,7 +3835,11 @@
   "models": [],
   "gib": 12,
   "ram": 16,
-  "long": -1
+  "long": -1,
+  "sets": [
+   "full-kidney-grade",
+   "full-kidney-grade-zooms"
+  ]
  },
  {
   "name": "grade-a2-both",
@@ -3852,6 +3865,7 @@
   "ram": 30,
   "long": -1,
   "sets": [
+   "full-kidney-grade",
    "full-kidney-grade-zooms"
   ]
  },
@@ -3868,7 +3882,11 @@
   "models": [],
   "gib": 50,
   "ram": 32,
-  "long": -1
+  "long": -1,
+  "sets": [
+   "full-kidney-grade",
+   "full-kidney-grade-zooms"
+  ]
  },
  {
   "name": "grade-a3-tumour-100",
@@ -3883,7 +3901,11 @@
   "models": [],
   "gib": 20,
   "ram": 20,
-  "long": -1
+  "long": -1,
+  "sets": [
+   "full-kidney-grade",
+   "full-kidney-grade-zooms"
+  ]
  },
  {
   "name": "grade-a4-worst",
@@ -3898,7 +3920,11 @@
   "models": [],
   "gib": 50,
   "ram": 32,
-  "long": -1
+  "long": -1,
+  "sets": [
+   "full-kidney-grade",
+   "full-kidney-grade-zooms"
+  ]
  },
  {
   "name": "grade-a5-order",
@@ -3921,7 +3947,11 @@
   "models": [],
   "gib": 6,
   "ram": 12,
-  "long": -1
+  "long": -1,
+  "sets": [
+   "full-kidney-grade",
+   "full-kidney-grade-zooms"
+  ]
  },
  {
   "name": "grade-a5-binary",
@@ -3943,7 +3973,11 @@
   "models": [],
   "gib": 6,
   "ram": 12,
-  "long": -1
+  "long": -1,
+  "sets": [
+   "full-kidney-grade",
+   "full-kidney-grade-zooms"
+  ]
  },
  {
   "name": "grade-a6-nucleoli",
@@ -3958,7 +3992,11 @@
   "models": [],
   "gib": 1,
   "ram": 8,
-  "long": -1
+  "long": -1,
+  "sets": [
+   "full-kidney-grade",
+   "full-kidney-grade-zooms"
+  ]
  },
  {
   "name": "grade-a6-plus",
@@ -3983,7 +4021,11 @@
   "models": [],
   "gib": 1,
   "ram": 8,
-  "long": -1
+  "long": -1,
+  "sets": [
+   "full-kidney-grade",
+   "full-kidney-grade-zooms"
+  ]
  },
  {
   "name": "grade-t1-050-fold1",
@@ -4002,6 +4044,7 @@
   "ram": 32,
   "long": 0,
   "sets": [
+   "full-kidney-grade",
    "full-kidney-grade-zooms"
   ],
   "untrimmed": [
@@ -4025,6 +4068,7 @@
   "ram": 32,
   "long": 0,
   "sets": [
+   "full-kidney-grade",
    "full-kidney-grade-zooms"
   ],
   "untrimmed": [
@@ -4048,6 +4092,7 @@
   "ram": 32,
   "long": 0,
   "sets": [
+   "full-kidney-grade",
    "full-kidney-grade-zooms"
   ],
   "untrimmed": [
@@ -4071,6 +4116,7 @@
   "ram": 32,
   "long": 0,
   "sets": [
+   "full-kidney-grade",
    "full-kidney-grade-zooms"
   ],
   "untrimmed": [
@@ -4094,6 +4140,7 @@
   "ram": 32,
   "long": 0,
   "sets": [
+   "full-kidney-grade",
    "full-kidney-grade-zooms"
   ],
   "untrimmed": [
@@ -4117,6 +4164,7 @@
   "ram": 32,
   "long": 0,
   "sets": [
+   "full-kidney-grade",
    "full-kidney-grade-zooms"
   ],
   "untrimmed": [
@@ -4140,6 +4188,7 @@
   "ram": 32,
   "long": 0,
   "sets": [
+   "full-kidney-grade",
    "full-kidney-grade-zooms"
   ],
   "untrimmed": [
@@ -4163,6 +4212,7 @@
   "ram": 32,
   "long": 0,
   "sets": [
+   "full-kidney-grade",
    "full-kidney-grade-zooms"
   ],
   "untrimmed": [
@@ -4186,6 +4236,7 @@
   "ram": 32,
   "long": 0,
   "sets": [
+   "full-kidney-grade",
    "full-kidney-grade-zooms"
   ],
   "untrimmed": [
@@ -4209,6 +4260,7 @@
   "ram": 32,
   "long": 0,
   "sets": [
+   "full-kidney-grade",
    "full-kidney-grade-zooms"
   ],
   "untrimmed": [
@@ -4230,7 +4282,11 @@
   ],
   "gib": 44,
   "ram": 32,
-  "long": 0
+  "long": 0,
+  "sets": [
+   "full-kidney-grade",
+   "full-kidney-grade-zooms"
+  ]
  },
  {
   "name": "grade-t1-025-fold2",
@@ -4247,7 +4303,11 @@
   ],
   "gib": 44,
   "ram": 32,
-  "long": 0
+  "long": 0,
+  "sets": [
+   "full-kidney-grade",
+   "full-kidney-grade-zooms"
+  ]
  },
  {
   "name": "grade-t1-025-fold3",
@@ -4264,7 +4324,11 @@
   ],
   "gib": 44,
   "ram": 32,
-  "long": 0
+  "long": 0,
+  "sets": [
+   "full-kidney-grade",
+   "full-kidney-grade-zooms"
+  ]
  },
  {
   "name": "grade-t1-025-fold4",
@@ -4281,7 +4345,11 @@
   ],
   "gib": 44,
   "ram": 32,
-  "long": 0
+  "long": 0,
+  "sets": [
+   "full-kidney-grade",
+   "full-kidney-grade-zooms"
+  ]
  },
  {
   "name": "grade-t1-025-fold5",
@@ -4298,7 +4366,11 @@
   ],
   "gib": 44,
   "ram": 32,
-  "long": 0
+  "long": 0,
+  "sets": [
+   "full-kidney-grade",
+   "full-kidney-grade-zooms"
+  ]
  },
  {
   "name": "grade-compare",

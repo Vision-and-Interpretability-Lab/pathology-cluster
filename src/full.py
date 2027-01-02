@@ -37,6 +37,22 @@ def name(s, r):
 def put(f, write): write(Path(f"{f}.part")); os.replace(f"{f}.part", f)
 
 
+def whole(f, size=None, trimmed=False):
+    """A tile file and its list, both complete: the file ends where a tile ends (the last one, or with trimmed any one) and that tile is a whole JPEG. size: and this long."""
+    try:
+        at, n = np.load(f.with_suffix(".npz"))["at"], f.stat().st_size; k = int(np.searchsorted(at, n))
+        if k < 1 or k >= len(at) or at[k] != n or not trimmed and k != len(at) - 1 or size is not None and n != size: return False
+        with open(f, "rb") as o: o.seek(int(at[k - 1])); a = o.read(2); o.seek(n - 2); b = o.read(2)
+        return a == b"\xff\xd8" and b == b"\xff\xd9"
+    except (OSError, ValueError, KeyError): return False
+
+
+def files_of(s, key):
+    """The tile files of one slide of set s in full/, from its name in a bundle (the zooms set: by its 1.0 file)."""
+    base = key[:-len(tail(s))] if tail(s) else key
+    return [OUT / f"{base}{tail(v)}.jpgs" for v in views(s)]
+
+
 class Tiles:
     """The tiles of one slide. Nothing is loaded until it is asked for, and runs on one machine share what the system keeps in memory."""
     def __init__(self, f):
@@ -89,7 +105,7 @@ def cut_views(path, r, s, out, most):
 def one(job):
     import readers as e
     r, room, most, s = job; f = OUT / f"{name(s, r)}.jpgs"; files = [OUT / f"{name(v, r)}.jpgs" for v in views(s)]
-    if all(q.exists() and q.with_suffix(".npz").exists() for q in files): return f.stem, ""
+    if all(whole(q, trimmed=True) for q in files): return f.stem, ""
     if shutil.disk_usage(".").free < room: return f.stem, "NoRoom"
     Path("bundle/slides_tmp").mkdir(parents=True, exist_ok=True); d, t0 = Path(tempfile.mkdtemp(dir="bundle/slides_tmp")), time.time()
     try:
@@ -124,7 +140,7 @@ def cut(a):
 
 def ready(a, todo):
     """Writes the list that tells run.py the set is here: one for each kind of file the set makes (the zooms set: one for each zoom), and its own, written last."""
-    bad = [r["slide_id"] for r in todo if not all((OUT / f"{name(v, r)}.jpgs").exists() for v in views(a.set))]
+    bad = [r["slide_id"] for r in todo if not all(whole(OUT / f"{name(v, r)}.jpgs", trimmed=True) for v in views(a.set))]
     if bad: raise SystemExit(f"{len(bad)} of {len(todo)} slides are not here yet, for example {bad[0]}. Run it again: finished ones are skipped.")
     for s in [v for v in views(a.set) if v != a.set] + [a.set]:
         n = collections.Counter(); d = Path("prepared") / s; d.mkdir(parents=True, exist_ok=True)
@@ -152,7 +168,7 @@ def get(a):
 
     def fetch(n):
         j = json.loads(Path(hf_hub_download(filename=n, local_dir=tmp, **kw)).read_text()); want = [OUT / f"{s}.jpgs" for s in j["slides"]]
-        if all(f.exists() and f.with_suffix(".npz").exists() and f.stat().st_size == g["bytes"] for f, g in zip(want, j["slides"].values())): return
+        if all(whole(f, g["bytes"] if f == OUT / f"{k}.jpgs" else None) for k, g in j["slides"].items() for f in files_of(a.set, k)): return      # every file of every slide whole; else the bundle comes again
         if shutil.disk_usage(".").free < a.room + 2 * j["size"]: raise SystemExit(f"Less than {a.room / 1e9:.0f} GB free, so it stopped. What is here is kept.")
         t = Path(hf_hub_download(filename=n[:-5] + ".tar", local_dir=tmp, **kw)); h = hashlib.md5()
         with open(t, "rb") as s:

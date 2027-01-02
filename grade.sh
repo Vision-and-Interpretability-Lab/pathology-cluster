@@ -34,7 +34,7 @@ fetch() {  # a set of src/full.py, once it is whole on the Hugging Face set name
 exec 9> runs/grade.lock; flock -n 9 || exit 0
 until [ -n "$PATHOLOGY_PYTHON" ] || [ -f env/installed ]; do sleep 60 9>&-; done   # a new folder: the usual worker installs first
 . ./env.sh
-NEED= PARTS= WORKER= STARTED= ENDED=
+NEED= PARTS= WORKER= STARTED= ENDED= HELD=
 alive() { local p; for p in $PARTS $WORKER; do kill -0 "$p" 2>/dev/null && return 0; done; return 1; }
 while :; do   # only what run.py says when it answers counts; an error is "don't know", and asked again in a minute
   if [ -z "$NEED" ]; then   # the data parts, each in the background, once
@@ -48,11 +48,14 @@ while :; do   # only what run.py says when it answers counts; an error is "don't
   fi
   if [ -n "$WORKER" ] && ! kill -0 "$WORKER" 2>/dev/null; then   # the worker this started has ended. 0: done; 3: done, but single runs were given up
     wait "$WORKER"; r=$?; WORKER=; [ $r = 4 ] || ENDED="$STARTED"   # 4: another worker was faster, and is at work
-    [ $r = 0 ] || [ $r = 3 ] || [ $r = 4 ] || { say "=== the worker stopped training for all runs ($r), the reason is on the page and in runs/go.log. No new one is started"; exit 1; }
+    [ $r = 0 ] || [ $r = 3 ] || [ $r = 4 ] || [ -s runs/STOPPED ] || echo "a worker ended with $r, see runs/go.log" > runs/STOPPED   # a stop of all training, kept for every worker
   fi
   if LEFT="$("$PY" run.py --left "$@")" && TODO="$("$PY" run.py --todo "$@")"; then
     [ -n "$LEFT" ] || alive || break
-    if [ -n "$TODO" ] && [ "$TODO" != "$ENDED" ] && [ -z "$WORKER" ] && ( flock -n 8 ) 8> runs/go.lock; then   # nobody looks after the training, and there is something new to train
+    if [ -s runs/STOPPED ]; then   # training was stopped for all runs, by whichever worker: none starts until someone runs go again, which lifts it
+      [ -n "$HELD" ] || say "=== training is stopped for all runs: $(head -c 200 runs/STOPPED). No worker starts until go is run again"; HELD=1
+    elif [ -n "$TODO" ] && [ "$TODO" != "$ENDED" ] && [ -z "$WORKER" ] && ( flock -n 8 ) 8> runs/go.lock; then   # nobody looks after the training, and there is something new to train
+      HELD=
       say "=== no usual worker is at work and $(wc -w <<< "$TODO" | tr -d ' ') runs are ready and unfinished, so a new one starts"
       bash slurm.sh page quiet 9>&-
       GO_STEP=work bash go.sh "$N" "$@" >> runs/go.log 2>&1 < /dev/null 9>&- & WORKER=$! STARTED="$TODO"   # if another one was faster, this one ends at once. A worker that ended is not started again for the same list

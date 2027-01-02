@@ -254,7 +254,7 @@ def take(names, gpu, gib, fails):
         here = [m for g, m in running.values() if g == gpu]
         first = any(not later(m) and m not in given_up and not done(m) and (m not in running or running[m][0] == gpu) for m in names)   # a first run waits, or runs on this GPU
         for n in names:
-            if n in running or n in given_up or done(n) or later(n) and first or waits(n, names):
+            if n in running or n in given_up or done(n) or later(n) and first or not later(n) and any(later(m) and g == gpu for m, (g, _) in running.items()) or waits(n, names):   # never a first run and a later one on one GPU, either way round
                 continue
             need = JOBS[n].get("gib", 1e9) * 1.5 ** fails.get(n, 0)   # one that failed may have run out of memory: give it more room
             if here and sum(here) + need > gib - SPARE or running and JOBS[n].get("ram", 8) > ram() - 16:   # too much ordinary memory ends the whole job, so that counts on an empty GPU too
@@ -527,7 +527,7 @@ if __name__ == "__main__":
     if not names:
         sys.exit("nothing to run")
     if os.path.exists(f"{RUNS}/STOPPED"):
-        sys.exit("An earlier job stopped because its first runs all failed: runs/STOPPED. Starting again with slurm.sh clears this.")
+        sys.exit("Training was stopped for all runs (runs/STOPPED). Running go again lifts this.")
     g = gpus()
     os.makedirs(RUNS, exist_ok=True)
     given_up.update(n for n in JOBS if dead(n))
