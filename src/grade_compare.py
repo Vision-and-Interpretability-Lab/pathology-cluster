@@ -12,7 +12,7 @@ count only with all five parts; before that their rows are provisional and stay 
 import argparse, csv, fcntl, json, os, re, sys
 from pathlib import Path
 import numpy as np
-from grade import TODAY, Study, align, auc, mean, release
+from grade import TODAY, Study, align, auc, mean, release, whole
 from keep import Run
 
 BASE, PRIMARY = "grade-a0-today", "grade-a3-tumour-050"          # PRIMARY: idea 1 of PLAN.md (all tumour tissue), ranked first before any result
@@ -46,7 +46,9 @@ def arms(st):
     """(planned arm names, name -> dict(what, s: arrays of the first run, held, val, parts done, tuned)). One-fold T1 runs of the same arm are put together.
     An arm is not usable if its runs come from different releases, from another release than the tiles now (A0 and A5 read no grade tiles), or if a T1 fold is
     there twice or answers for patients outside its part."""
-    runs, out, planned, now = {}, {}, [], release()
+    runs, out, planned = {}, {}, []
+    try: now = release()
+    except SystemExit as e: now = f"not whole: {e}"                  # only A0 can be usable then
     for e in json.load(open("experiments.json")):
         d, n = Path(f"runs/{e['name']}"), re.sub(r"-fold\d$", "", e["name"])
         if e["script"] not in ("grade.py", "grade_tune.py"): continue
@@ -63,11 +65,13 @@ def arms(st):
                 if (st.part[have] != r.get("fold")).any(): why = f"{e['name']} answers for held-out patients outside its part"; break
         tuned = got[0][0]["script"] == "grade_tune.py"; what = got[0][0]["about"].split(", fold")[0]; rel = sorted({str(s.get("release", "")) for s in parts})
         if not why and len(folds) != len(set(folds)): why = f"a part is there twice: {sorted(folds)}"
+        if not why and not set(folds) <= set(range(5)): why = f"parts other than 0 to 4: {sorted(folds)}"
+        if not why and tuned and any(not np.array_equal(p.get("why"), parts[0].get("why")) for p in parts): why = "its parts left out different slides"      # the same patients in every part
         if not why and len(rel) > 1: why = f"its runs come from {len(rel)} releases: {', '.join(rel)}"
         if not why and rel[0] not in (TODAY, now): why = f"made from release {rel[0]}, the tiles now are {now}"
         if why: out[n] = dict(what=what, why=why); continue
         picked = json.loads((got[0][1] / "result.json").read_text()).get("picked", {})
-        out[n] = dict(what=what, s=parts[0], held=mean(np.stack([s["held"] for s in parts])), val=mean(np.stack([s["val"] for s in parts])), done=len(parts) if tuned else 5, tuned=tuned, picked=" ".join(f"{k} {v}" for k, v in picked.items()),
+        out[n] = dict(what=what, s=parts[0], held=mean(np.stack([s["held"] for s in parts])), val=whole(np.stack([s["val"] for s in parts])) if not tuned or sorted(folds) == list(range(5)) else np.full(len(st.rows), np.nan), done=len(set(folds)) if tuned else 5, tuned=tuned, picked=" ".join(f"{k} {v}" for k, v in picked.items()),
                       release=str(parts[0].get("release", "")), g4=parts[0].get("g4"))
     return planned, out
 

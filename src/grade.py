@@ -19,13 +19,13 @@ from fair import chances, finite, folds, site, unit
 from keep import Run, answers, put, stage
 from train_heads import DEV, Head, safe
 
-SUFFIX = {"z050": "", "z050p": "", "z025": ".z025", "z100": ".z100", "z200": ".z200"}      # full.py's file names: the 0.5 tiles plain, the zoom sets with the zoom
-SETS = ("full-kidney-grade", "full-kidney-grade-zooms", "full-kidney-grade-z025", "full-kidney-grade-z100", "full-kidney-grade-z200")      # the tile sets of full.py this study reads
+SUFFIX = {"z050": "", "z050p": "", "z025": ".z025", "z025p": ".z025", "z100": ".z100", "z200": ".z200"}      # full.py's file names: the 0.5 tiles plain, the zoom sets with the zoom
+SETS = {"full-kidney-grade": ("full-kidney-grade",), "full-kidney-grade-zooms": ("full-kidney-grade-zooms", "full-kidney-grade-z025", "full-kidney-grade-z100", "full-kidney-grade-z200")}      # full.py's two sets, and the lists each writes (the zooms set: one per zoom, then its own, last)
 numbers = lambda z, ds, slide: Path("features/h-optimus-0" if z == "today" else "features-full/h-optimus-0") / ds / f"{safe(slide)}{SUFFIX.get(z, '')}.safetensors"
 tiles_file = lambda z, ds, slide: Path("full") / ds / f"{safe(slide)}{SUFFIX[z]}.jpgs"      # full.Tiles reads it; its .npz beside it has xy and step
 ARMS = {                                                          # which tiles (zoom, how many at most), only tumour?, how
     "today": ([("today", 270)], False, "head"), "nall": ([("z050", None)], False, "head"),      # tile counts at 0.5 are mrudduni's full-heads runs; nall is A5's binary twin
-    "z025": ([("z025", 2000)], False, "head"), "z050": ([("z050p", 2000)], False, "head"), "z100": ([("z100", None)], False, "head"), "z200": ([("z200", None)], False, "head"), "both": ([("z050p", 2000), ("z100", None)], False, "head"),
+    "z025": ([("z025p", 2000)], False, "head"), "z050": ([("z050p", 2000)], False, "head"), "z100": ([("z100", None)], False, "head"), "z200": ([("z200", None)], False, "head"), "both": ([("z050p", 2000), ("z100", None)], False, "head"),
     "tumour050": ([("z050", None)], True, "head"), "tumour100": ([("z100", None)], True, "head"), "worst": ([("z050", None)], True, "worst"), "order": ([("z050", None)], False, "order"),
     "nucleoli": (None, None, "nucleoli"), "plus": (None, None, "plus")}
 CHOICE = {n: f"runs/grade-{n}" for n in ("a0-today", "a2-025", "a2-050", "a2-100", "a2-200", "a2-both", "a3-tumour-050", "a3-tumour-100", "a4-worst", "a5-order")}      # the arms that `plus` may build on, in this order for ties
@@ -88,8 +88,19 @@ def pair(ds, slide):
 
 @functools.lru_cache(None)
 def release():
-    """Which tiles this run read: each of full.py's sets in SETS that is here, with a fingerprint of its list (prepared/<set>/index.csv, written once when the set is whole)."""
-    q = [Path("prepared") / n / "index.csv" for n in SETS]; return "; ".join(f"{f.parent.name} {hashlib.sha256(f.read_bytes()).hexdigest()[:12]}" for f in q if f.exists()) or "no tile list"
+    """One fingerprint of the tiles every grade arm but A0 reads: both of full.py's sets must be whole (their own prepared/<set>/index.csv, written last), and
+    each list is hashed with the .npz of every slide it names (the tiles' byte offsets and corners: a slide cut again, even to the same number of tiles, changes
+    it; `full.py trim` doesn't touch it). So a set arriving later can't change the release of a finished arm, and arms can't start before both are here."""
+    out = []
+    for n, lists in SETS.items():
+        if not (Path("prepared") / n / "index.csv").exists(): raise SystemExit(f"{n} is not whole yet (no prepared/{n}/index.csv). Every grade arm but A0 needs both {' and '.join(SETS)}.")
+        h = hashlib.sha256()
+        for q in (Path("prepared") / m / "index.csv" for m in lists):
+            if not q.exists(): h.update(f"no {q}".encode()); continue
+            h.update(q.read_bytes())
+            for r in csv.DictReader(open(q, encoding="utf-8")): f = Path("full") / r["dataset"] / f"{r['slide']}.npz"; h.update(f.read_bytes() if f.exists() else f"no {f}".encode())
+        out.append(f"{n} {h.hexdigest()[:12]}")
+    return "; ".join(out)
 
 
 def cohort(st, why):
@@ -115,7 +126,9 @@ class Bags:
                 if not q.exists(): why = f"no numbers at {z}"; lost.append(i); break
                 t = load_file(q); x = t["features"]; keep = np.arange(len(x))
                 if z != "today" and not np.array_equal(t["coords"].numpy(), np.load(tiles_file(z, r["dataset"], r["slide_id"]).with_suffix(".npz"))["xy"]): raise SystemExit(f"{q}: the numbers are not those of the tiles in full/ now. Read them again.")
-                if z == "z050p": keep = pair(r["dataset"], r["slide_id"])[1]      # the 0.5 tiles at the places of the 0.25 ones
+                if z in ("z025p", "z050p"):                        # A2: the 0.25 and the 0.5 tiles at the same places, in the same order
+                    if not all(tiles_file(v, r["dataset"], r["slide_id"]).with_suffix(".npz").exists() for v in ("z025", "z050")): why = "no tile list at 0.25 or 0.5"; lost.append(i); break
+                    keep = pair(r["dataset"], r["slide_id"])[0 if z == "z025p" else 1]
                 if only_tumour:
                     keep, why = tumour(r["slide_id"], z, t["coords"].numpy())
                     if keep is None: break
@@ -335,16 +348,16 @@ def main():
             if how == "plus":                                     # and the same stack without the nuclei, on the same rows: plus minus that is the nuclei's own effect
                 g0 = line(x1[use(tr)][:, :1], st.high[use(tr)]); pj, p0 = nan(5, n), nan(5, n)
                 for j in range(5): b = (s["each"][f, j] - scale[j][0]) / scale[j][1]; xj = np.c_[b, x]; fine = t2[np.isfinite(xj[t2]).all(1)]; pj[j, fine] = g(xj[fine]); p0[j, fine] = g0(xj[fine][:, :1])
-                held[te], val[f, V], base_held[te], base_val[f, V] = mean(pj)[te], mean(pj)[V], mean(p0)[te], mean(p0)[V]
+                held[te], val[f, V], base_held[te], base_val[f, V] = whole(pj)[te], whole(pj)[V], whole(p0)[te], whole(p0)[V]
                 both(st, te[np.isfinite(held[te])], f"part {f + 1}, held-out patients with every number")
             else: held[use(te)] = g(x1[use(te)]); val[f, use(V)] = g(x1[use(V)])
         put(kept, lambda q: save(q, held=held, val=val[f], inner=inner[f], base_held=base_held, base_val=base_val[f], cum=cum, val_cum=val_cum[f], each=each[f], note=note, release=tag, cohort=sig)); notes.append(note)
         s, seen = auc(held[te], st.high[te], ~st.high[te]), auc(inner[f], st.high, ~st.high, inner_part(st, f)); mem = memory()
         run.log(ep=f, loss=round(1 - s, 4), sec=round(time.time() - t0, 1), score=round(s, 4), inner=round(seen, 4), note=note, left_out=left[f"part {f + 1}"], **mem); print("part", f + 1, "held-out %.3f" % s, "inside training patients %.3f" % seen, note, mem, flush=True)
-    extra = dict(ref_held=base_held, ref_val=mean(base_val), ref_val_each=base_val) if how == "plus" else {}      # plus: the same stack without the nuclei
-    if order: c = mean(val_cum.transpose(0, 2, 1)).T; extra = dict(cum=cum, val_cum=c, classes=classes(cum), val_classes=classes(c), g4=logit(cum[:, 2]), val_g4=logit(c[:, 2]))
+    extra = dict(ref_held=base_held, ref_val=whole(base_val), ref_val_each=base_val) if how == "plus" else {}      # plus: the same stack without the nuclei
+    if order: c = whole(val_cum.transpose(0, 2, 1)).T; extra = dict(cum=cum, val_cum=c, classes=classes(cum), val_classes=classes(c), g4=logit(cum[:, 2]), val_g4=logit(c[:, 2]))
     reasons = dict(collections.Counter(w for w in why.values()))
-    finish(run, st, dict(arm=a.arm, picked=dict(collections.Counter(filter(None, notes))), left_out=left, reasons=reasons, memory=memory()), release=np.array(tag), cohort=np.array(sig), held=held, val=mean(val), val_each=val, inner=inner, each=each, why=np.array([why.get(i, "") for i in range(n)]), **extra)
+    finish(run, st, dict(arm=a.arm, picked=dict(collections.Counter(filter(None, notes))), left_out=left, reasons=reasons, memory=memory()), release=np.array(tag), cohort=np.array(sig), held=held, val=whole(val), val_each=val, inner=inner, each=each, why=np.array([why.get(i, "") for i in range(n)]), **extra)
 
 
 classes = lambda c: np.c_[1 - c[:, 0], c[:, 0] - c[:, 1], c[:, 1] - c[:, 2], c[:, 2]]      # P(grade 1) to P(grade 4) from P(> 1), P(> 2), P(> 3)
@@ -362,11 +375,12 @@ def save(path, **k):
 
 
 mean = lambda v: np.where(np.isnan(v).all(0), np.nan, np.nansum(v, 0) / np.maximum(1, (~np.isnan(v)).sum(0)))
+whole = lambda v: np.where(np.isfinite(v).all(0), np.where(np.isfinite(v), v, 0).mean(0), np.nan)      # the mean only where all five parts answered: no partial ensembles
 
 
 def finish(run, st, about, **s):
     """scores.npz with the slide, patient and part of every row, then the answers and result.json, then the table so far, then DONE."""
-    s = dict(s, slide=st.slide, dataset=st.dataset, patient=st.patient, fold=st.part); s.setdefault("release", np.array(release()))
+    s = dict(s, slide=st.slide, dataset=st.dataset, patient=st.patient, fold=st.part); "release" in s or s.update(release=np.array(release()))
     put(run.d / "scores.npz", lambda f: save(f, **s)); T, V = (np.array([i for i in idx if not np.isnan(s[k][i])], int) for idx, k in ((st.T, "held"), (st.V, "val")))
     answers(run.d / "predictions.csv", ["score for high grade"], [("held-out fold", [st.rows[i] for i in T], s["held"][T][:, None]), ("validation", [st.rows[i] for i in V], s["val"][V][:, None])])
     put(run.d / "result.json", lambda f: f.write_text(json.dumps(dict(about, held_out=auc(s["held"], st.high, ~st.high, st.part), validation=auc(s["val"], st.high, ~st.high), slides=[len(T), len(V)], release=str(s["release"])), indent=1)))

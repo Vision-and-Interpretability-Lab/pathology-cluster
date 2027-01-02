@@ -43,8 +43,8 @@ def main():
             res[z] = np.where(cover >= COVER, np.nansum(q, 0) / np.maximum(1, ok.sum(0)), np.nan).astype(np.float32); res[f"{z}_cover"] = cover.astype(np.float32); res[f"{z}_xy"] = f[z]["coords"].numpy()
             if len(res[z]) != len(f[z]["features"]): raise SystemExit(f"{r['slide']} {z}: {len(res[z])} scores for {len(f[z]['features'])} tiles")
             t = int((np.isfinite(res[z]) & (res[z] > CUT) & (res[z] <= 1)).sum())      # as grade.tumour counts
-            k = count[z]; k["tiles"] += len(q[0]); k["scored"] += int((cover >= COVER).sum()); k["tumour"] += t; k["slides"] += 1; k["too_few"] += t < LEAST
-            if t < LEAST: w = where.get(r["slide"], "not in the task"); k["too_few_by_part"][w] = k["too_few_by_part"].get(w, 0) + 1
+            cz = count[z]; cz["tiles"] += len(q[0]); cz["scored"] += int((cover >= COVER).sum()); cz["tumour"] += t; cz["slides"] += 1; cz["too_few"] += t < LEAST      # not k: that counts the slides for progress
+            if t < LEAST: w = where.get(r["slide"], "not in the task"); cz["too_few_by_part"][w] = cz["too_few_by_part"].get(w, 0) + 1
         res["release"] = np.array(rel); put(out / f"{safe(r['slide'])}.npz", lambda f: save(f, res)); share[r["slide"]] = round(float((s > CUT).mean()), 3); run.progress(0, k, len(rows))
     v = np.array(list(share.values())); print(f"share of tumour tiles in a slide: median {np.median(v):.2f}, a tenth of the slides under {np.quantile(v, .1):.2f}, a tenth over {np.quantile(v, .9):.2f}", flush=True)
     for z, q in count.items(): print(z, q, flush=True)
